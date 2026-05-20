@@ -17,7 +17,7 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 #### Response body
 | Field | Type | Description |
 |-------|------|-------------|
-| `year` | `int` | Random integer in `[1960, current_year]` |
+| `year` | `int` | Random integer in `[1960, current_year]`, computed per request |
 
 ---
 
@@ -49,6 +49,22 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 | Status | Meaning |
 |--------|---------|
 | `422` | `names` is empty, contains more than 4 entries, or any name is blank |
+
+---
+
+### POST /api/game/filter
+
+**Description:** Store an analytics-derived track filter that restricts which tracks `GET /api/song` can return. Sending an empty body (all fields omitted or empty) clears any active filter.
+
+#### Request body
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `genres` | `list[str]` | `[]` | Restrict to tracks matching any of these genres |
+| `year_from` | `int\|null` | `null` | Minimum release year (inclusive) |
+| `year_to` | `int\|null` | `null` | Maximum release year (inclusive) |
+| `playlist_ids` | `list[str]` | `[]` | Restrict to tracks from these playlist IDs |
+
+**Response:** `204 No Content`
 
 ---
 
@@ -84,12 +100,12 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 
 ### GET /api/song
 
-**Description:** Return a random track from the active pool, excluding tracks already served in the current game. The served track ID is recorded server-side so it will not be returned again until `POST /api/players/init` resets the game.
+**Description:** Return a random track from the active pool, excluding tracks already served in the current game. The served track ID is recorded server-side so it will not be returned again until `POST /api/players/init` resets the game. If a game filter is active (set via `POST /api/game/filter`), only matching tracks are eligible.
 
 #### Query parameters
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `playlists` | `str` | `""` | Comma-separated playlist IDs to restrict the pool |
+| `playlists` | `str` | `""` | Comma-separated playlist IDs to restrict the draw pool |
 
 **Response:** `200` — `TrackResponse`
 
@@ -104,7 +120,7 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 #### Errors
 | Status | Meaning |
 |--------|---------|
-| `404` | No playable tracks remain in the pool (all played, pool is empty, or no tracks have a valid year) |
+| `404` | No playable tracks remain in the pool (all played, pool empty, or no tracks with a valid year) |
 
 ---
 
@@ -211,7 +227,7 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 #### Request body
 | Field | Type | Description |
 |-------|------|-------------|
-| `playlist_uris` | `list[str]` | 1–20 Spotify playlist URIs, URLs, or IDs |
+| `playlist_uris` | `list[str]` | 1–20 Spotify playlist URIs, URLs, or bare IDs |
 
 #### Response body
 | Field | Type | Description |
@@ -299,19 +315,23 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 
 ### GET /api/analytics/stats
 
-**Description:** Return year and genre distributions plus total track count for the DuckDB library. Optionally filter to a single playlist.
+**Description:** Return year and genre distributions plus total track and artist counts for the DuckDB library, with optional filters.
 
 #### Query parameters
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `playlist_id` | `str` | — | Restrict stats to this playlist |
+| `playlist_id` | `list[str]` | — | Restrict stats to one or more playlists (repeatable) |
+| `genre` | `list[str]` | — | Restrict stats to one or more genres (repeatable) |
+| `year_from` | `int` | — | Minimum release year (inclusive) |
+| `year_to` | `int` | — | Maximum release year (inclusive) |
 
 **Response:** `200` — `StatsResponse`
 
 #### Response body
 | Field | Type | Description |
 |-------|------|-------------|
-| `total_tracks` | `int` | Total distinct tracks |
+| `total_tracks` | `int` | Total distinct tracks matching the filter |
+| `total_artists` | `int` | Total distinct artists matching the filter |
 | `year_distribution` | `list[{year: int, count: int}]` | Track count per release year, ascending |
 | `genre_distribution` | `list[{genre: str, count: int}]` | Track count per genre, top 50 descending |
 | `playlists` | `list[DBPlaylistInfo]` | All playlists in DuckDB, newest first |

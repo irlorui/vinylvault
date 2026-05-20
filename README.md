@@ -45,10 +45,11 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. On first ru
 ## 🎮 How to play
 
 1. Click **CONFIG** - customise the game with the device to use, the target points to win and the player names.
-2. Click **START** — a random reference year is placed on your timeline as the anchor card.
-3. Click **NEW SONG** — a face-down card appears. Listen to the track and drag the card to where you think it belongs in the timeline.
-4. Click **REVEAL** — if your placement is chronologically correct the card stays; if not, it disappears.
-5. Reach the **Points to win** target (default: 10) (including the reference) and you win! 🏆
+2. Click **CATALOG** - customise the song catalog to use filtering by genres, years and playlists.
+3. Click **START** — a random reference year is placed on your timeline as the anchor card.
+4. Click **NEW SONG** — a face-down card appears. Listen to the track and drag the card to where you think it belongs in the timeline.
+5. Click **REVEAL** — if your placement is chronologically correct the card stays; if not, it disappears.
+6. Reach the **Points to win** target (default: 10) (including the reference) and you win! 🏆
 
 Full rules and a game-flow diagram are in [How to Play](docs/how_to_play_vinylvault.md).
 
@@ -84,33 +85,15 @@ data/
 docs/              # documentation
 ```
 
-**ETL pipeline** — full reference in [ETL documentation](docs/etl.md):
+### ETL pipeline
+
+Full reference in [ETL documentation](docs/etl.md):
 
 Tracks are loaded from Spotify into DuckDB via the ETL pipeline. Run `make etl` (or `POST /api/etl/run`) before starting the game. Subsequent runs skip playlists with no new tracks.
 
-**API endpoints** — full reference in [API documentation](docs/api.md):
+### API endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET`  | `/api/reference-year` | Random anchor year (1960 – now) |
-| `POST` | `/api/players/init` | Initialise 1–4 named players, reset all state |
-| `POST` | `/api/turn/next` | Advance to next player's turn |
-| `POST` | `/api/score/add` | Add 1 point for current player |
-| `GET`  | `/api/playlists` | List playlists in the active game pool |
-| `GET`  | `/api/song` | Random unplayed track; optional `?playlists=` filter |
-| `GET`  | `/api/devices` | List available Spotify devices |
-| `PUT`  | `/api/device/{device_id}` | Pin a device for playback |
-| `POST` | `/api/play/{track_id}` | Start playback on the pinned device |
-| `POST` | `/api/pause` | Pause playback |
-| `POST` | `/api/resume` | Resume playback |
-| `POST` | `/api/wildcard/add` | Award 1 wildcard to current player |
-| `POST` | `/api/wildcard/use` | Spend 1 wildcard → 409 if none |
-| `POST` | `/api/etl/run` | Trigger ETL for playlist URIs → 202 Accepted |
-| `GET`  | `/api/etl/status` | Poll ETL pipeline progress |
-| `POST` | `/api/playlists/activate` | Load a DB playlist into the active pool |
-| `GET`  | `/api/analytics/songs` | Paginated/filtered track list from DuckDB |
-| `GET`  | `/api/analytics/stats` | Year + genre distributions, total count |
-| `GET`  | `/api/analytics/playlists` | All playlists stored in DuckDB |
+Full reference in [API documentation](docs/api.md):
 
 ---
 
