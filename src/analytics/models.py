@@ -55,6 +55,7 @@ class StatsResponse(BaseModel):
     """Year and genre distributions for the analytics view."""
 
     total_tracks: int
+    total_artists: int
     year_distribution: list[YearBucket]
     genre_distribution: list[GenreBucket]
     playlists: list[DBPlaylistInfo]

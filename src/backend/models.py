@@ -48,6 +48,15 @@ class PlaylistInfo(BaseModel):
     name: str
 
 
+class GameFilterRequest(BaseModel):
+    """Request body for POST /api/game/filter."""
+
+    genres: list[str] = []
+    year_from: int | None = None
+    year_to: int | None = None
+    playlist_ids: list[str] = []
+
+
 class InitPlayersRequest(BaseModel):
     """Request body for POST /api/players/init."""
 

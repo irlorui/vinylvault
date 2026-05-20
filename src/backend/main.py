@@ -10,10 +10,15 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from src.analytics.queries import get_db_playlists, get_playlist_tracks_for_game
+from src.analytics.queries import (
+    get_db_playlists,
+    get_filtered_track_uris,
+    get_playlist_tracks_for_game,
+)
 from src.analytics.routes import router as analytics_router
 from src.backend.models import (
     DeviceResponse,
+    GameFilterRequest,
     InitPlayersRequest,
     PlayersResponse,
     PlayerState,
@@ -88,6 +93,7 @@ async def lifespan(app: FastAPI):
     app.state.players = GamePlayers()
     app.state.device_id = None
     app.state.played_ids = set()
+    app.state.filtered_track_ids = None  # set[str] | None
 
     yield
 
@@ -160,6 +166,30 @@ async def init_players(
     return _players_response(gp)
 
 
+@app.post("/api/game/filter", status_code=204)
+async def set_game_filter(body: GameFilterRequest, request: Request) -> None:
+    """Store an analytics-derived track filter for GET /api/song."""
+    no_filter = (
+        not body.genres
+        and body.year_from is None
+        and body.year_to is None
+        and not body.playlist_ids
+    )
+    if no_filter:
+        request.app.state.filtered_track_ids = None
+        return
+    db = get_db_client()
+    uris = await run_in_threadpool(
+        get_filtered_track_uris,
+        db,
+        body.playlist_ids or None,
+        body.genres or None,
+        body.year_from,
+        body.year_to,
+    )
+    request.app.state.filtered_track_ids = set(uris)
+
+
 @app.post("/api/turn/next", response_model=PlayersResponse)
 async def next_turn(gp: GamePlayers = Depends(get_players)) -> PlayersResponse:
     """Advance to the next player's turn."""
@@ -199,6 +229,10 @@ async def get_song(
                     pool.append(t)
     else:
         pool = tracks
+    filtered_ids = request.app.state.filtered_track_ids
+    if filtered_ids is not None:
+        pool = [t for t in pool if t["id"] in filtered_ids]
+
     track = get_random_track(pool, request.app.state.played_ids)
     request.app.state.played_ids.add(track.track_id)
     return track

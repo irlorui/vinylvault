@@ -67,51 +67,99 @@ def get_tracks(
         return 0, []
 
 
-def get_stats(db: DuckDBClient, playlist_uri: str | None = None) -> dict:
-    """Return year distribution, genre distribution, total, and playlist list."""
+def get_stats(
+    db: DuckDBClient,
+    playlist_uris: list[str] | None = None,
+    genres: list[str] | None = None,
+    year_from: int | None = None,
+    year_to: int | None = None,
+) -> dict:
+    """Return year distribution, genre distribution, totals, and playlist list."""
     try:
-        joins = _playlist_joins(playlist_uri)
-        base_params = [playlist_uri] if playlist_uri else []
-        playlist_cond = "p.playlist_uri = ? AND " if playlist_uri else ""
-        filter_where = "WHERE p.playlist_uri = ?" if playlist_uri else ""
+        # ── Build a shared CTE for filtered tracks ────────────────────────────
+        cte_joins = ""
+        cte_conds: list[str] = []
+        cte_params: list = []
 
-        year_sql = (
-            f"SELECT release_year, COUNT(*) as count "
-            f"FROM raw.tracks t{joins} "
-            f"WHERE {playlist_cond}t.release_year IS NOT NULL "
-            f"GROUP BY release_year ORDER BY release_year"
+        if playlist_uris:
+            ph = ", ".join("?" * len(playlist_uris))
+            cte_joins += (
+                " JOIN raw.playlist_tracks pt ON t.id = pt.track_id"
+                " JOIN raw.playlists p ON pt.playlist_id = p.id"
+            )
+            cte_conds.append(f"p.playlist_uri IN ({ph})")
+            cte_params.extend(playlist_uris)
+
+        if genres:
+            ph = ", ".join("?" * len(genres))
+            cte_joins += (
+                " JOIN raw.tracks_artists ta_gf ON t.id = ta_gf.track_id"
+                " JOIN raw.artists_genres ag_gf ON ta_gf.artist_id = ag_gf.artist_id"
+                " JOIN raw.genres g_gf ON ag_gf.genre_id = g_gf.id"
+            )
+            cte_conds.append(f"g_gf.name IN ({ph})")
+            cte_params.extend(genres)
+
+        if year_from is not None:
+            cte_conds.append("t.release_year >= ?")
+            cte_params.append(year_from)
+
+        if year_to is not None:
+            cte_conds.append("t.release_year <= ?")
+            cte_params.append(year_to)
+
+        cte_where = f" WHERE {' AND '.join(cte_conds)}" if cte_conds else ""
+        cte = (
+            f"SELECT DISTINCT t.id, t.track_uri, t.release_year"
+            f" FROM raw.tracks t{cte_joins}{cte_where}"
         )
+        p = cte_params if cte_params else None
+
+        # ── Year distribution ─────────────────────────────────────────────────
         year_rows = (
-            db.connection.execute(year_sql, base_params if base_params else None)
+            db.connection.execute(
+                f"WITH ft AS ({cte})"
+                " SELECT release_year, COUNT(DISTINCT id) AS count"
+                " FROM ft WHERE release_year IS NOT NULL"
+                " GROUP BY release_year ORDER BY release_year",
+                p,
+            )
             .fetchdf()
             .to_dict("records")
         )
 
-        genre_sql = (
-            f"SELECT g.name, COUNT(DISTINCT ta.track_id) AS count "
-            f"FROM raw.genres g "
-            f"JOIN raw.artists_genres ag ON g.id = ag.genre_id "
-            f"JOIN raw.tracks_artists ta ON ag.artist_id = ta.artist_id "
-            f"JOIN raw.tracks t ON ta.track_id = t.id "
-            f"{joins} "
-            f"{filter_where} "
-            f"GROUP BY g.name ORDER BY count DESC LIMIT 50"
-        )
+        # ── Genre distribution ────────────────────────────────────────────────
         genre_rows = (
-            db.connection.execute(genre_sql, base_params if base_params else None)
+            db.connection.execute(
+                f"WITH ft AS ({cte})"
+                " SELECT g.name, COUNT(DISTINCT ta.track_id) AS count"
+                " FROM raw.genres g"
+                " JOIN raw.artists_genres ag ON g.id = ag.genre_id"
+                " JOIN raw.tracks_artists ta ON ag.artist_id = ta.artist_id"
+                " JOIN ft ON ta.track_id = ft.id"
+                " GROUP BY g.name ORDER BY count DESC LIMIT 50",
+                p,
+            )
             .fetchdf()
             .to_dict("records")
         )
 
-        total_sql = (
-            f"SELECT COUNT(DISTINCT t.track_uri)"
-            f" FROM raw.tracks t{joins} {filter_where}"
-        )
+        # ── Total tracks ──────────────────────────────────────────────────────
         total_result = db.connection.execute(
-            total_sql, base_params if base_params else None
+            f"WITH ft AS ({cte}) SELECT COUNT(DISTINCT track_uri) FROM ft", p
         ).fetchone()
         total = int(total_result[0]) if total_result else 0
 
+        # ── Total artists for filtered tracks ─────────────────────────────────
+        artists_result = db.connection.execute(
+            f"WITH ft AS ({cte})"
+            " SELECT COUNT(DISTINCT ta.artist_id)"
+            " FROM raw.tracks_artists ta JOIN ft ON ta.track_id = ft.id",
+            p,
+        ).fetchone()
+        total_artists = int(artists_result[0]) if artists_result else 0
+
+        # ── Playlists (always unfiltered — catalogue count) ───────────────────
         try:
             playlist_rows = (
                 db.connection.execute(
@@ -126,6 +174,7 @@ def get_stats(db: DuckDBClient, playlist_uri: str | None = None) -> dict:
 
         return {
             "total_tracks": total,
+            "total_artists": total_artists,
             "year_distribution": [
                 {"year": int(r["release_year"]), "count": int(r["count"])}
                 for r in year_rows
@@ -139,10 +188,60 @@ def get_stats(db: DuckDBClient, playlist_uri: str | None = None) -> dict:
         logger.warning("get_stats query failed: %s", e)
         return {
             "total_tracks": 0,
+            "total_artists": 0,
             "year_distribution": [],
             "genre_distribution": [],
             "playlists": [],
         }
+
+
+def get_filtered_track_uris(
+    db: DuckDBClient,
+    playlist_uris: list[str] | None = None,
+    genres: list[str] | None = None,
+    year_from: int | None = None,
+    year_to: int | None = None,
+) -> list[str]:
+    """Return track_uris matching the given playlist/genre/year filter criteria."""
+    try:
+        cte_joins = ""
+        cte_conds: list[str] = []
+        cte_params: list = []
+
+        if playlist_uris:
+            ph = ", ".join("?" * len(playlist_uris))
+            cte_joins += (
+                " JOIN raw.playlist_tracks pt ON t.id = pt.track_id"
+                " JOIN raw.playlists p ON pt.playlist_id = p.id"
+            )
+            cte_conds.append(f"p.playlist_uri IN ({ph})")
+            cte_params.extend(playlist_uris)
+
+        if genres:
+            ph = ", ".join("?" * len(genres))
+            cte_joins += (
+                " JOIN raw.tracks_artists ta_gf ON t.id = ta_gf.track_id"
+                " JOIN raw.artists_genres ag_gf ON ta_gf.artist_id = ag_gf.artist_id"
+                " JOIN raw.genres g_gf ON ag_gf.genre_id = g_gf.id"
+            )
+            cte_conds.append(f"g_gf.name IN ({ph})")
+            cte_params.extend(genres)
+
+        if year_from is not None:
+            cte_conds.append("t.release_year >= ?")
+            cte_params.append(year_from)
+
+        if year_to is not None:
+            cte_conds.append("t.release_year <= ?")
+            cte_params.append(year_to)
+
+        cte_where = f" WHERE {' AND '.join(cte_conds)}" if cte_conds else ""
+        sql = f"SELECT DISTINCT t.track_uri FROM raw.tracks t{cte_joins}{cte_where}"
+        rows = db.connection.execute(sql, cte_params if cte_params else None).fetchdf()
+        return rows["track_uri"].tolist() if not rows.empty else []
+    except Exception as e:
+        logger.warning("get_filtered_track_uris failed: %s", e)
+        return []
 
 
 def get_playlist_tracks_for_game(db: DuckDBClient, playlist_uri: str) -> list[dict]:

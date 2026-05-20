@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VinylVault — Analytics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <main>
+    <div id="app-header">
+      <div id="app-logo">
+        <img src="assets/vinyl-mark.svg" alt="" class="logo-mark">
+        <span class="logo-vinyl">VINYL</span><span class="logo-vault">VAULT</span>
+      </div>
+      <button id="btn-home" onclick="location.href='/'">HOME</button>
+    </div>
+
+    <div id="analytics-page">
+      <h1 class="analytics-title">Song Catalog</h1>
+      <p >Filter the song catalog to use during your game</p>
+
+      <!-- Filter bar -->
+      <div class="filter-bar">
+        <div class="filter-top-row">
+          <div class="filter-group">
+            <span class="filter-label">Playlists</span>
+            <div class="genre-dropdown" id="playlist-dropdown">
+              <button type="button" id="playlist-dropdown-btn" aria-haspopup="listbox" aria-expanded="false">
+                <span id="playlist-dropdown-label">Loading…</span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <div id="playlist-dropdown-menu" class="genre-dropdown-menu hidden" role="listbox" aria-multiselectable="true">
+                <div class="genre-dropdown-actions">
+                  <button type="button" id="btn-all-playlists">All</button>
+                  <button type="button" id="btn-no-playlists">None</button>
+                </div>
+                <div id="playlist-checkboxes"></div>
+              </div>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">Genres</span>
+            <div class="genre-dropdown" id="genre-dropdown">
+              <button type="button" id="genre-dropdown-btn" aria-haspopup="listbox" aria-expanded="false">
+                <span id="genre-dropdown-label">Loading…</span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <div id="genre-dropdown-menu" class="genre-dropdown-menu hidden" role="listbox" aria-multiselectable="true">
+                <div class="genre-dropdown-actions">
+                  <button type="button" id="btn-all-genres">All</button>
+                  <button type="button" id="btn-no-genres">None</button>
+                </div>
+                <div id="genre-checkboxes"></div>
+              </div>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">Year Range</span>
+            <div class="year-range">
+              <input type="number" id="year-from" class="year-input" placeholder="From" min="1900" max="2099" step="1">
+              <span class="year-sep">–</span>
+              <input type="number" id="year-to" class="year-input" placeholder="To" min="1900" max="2099" step="1">
+            </div>
+          </div>
+        </div>
+        <div class="filter-bottom-row">
+          <button id="btn-apply-filters">Apply</button>
+          <button id="btn-play-selection">▶ Play</button>
+        </div>
+      </div>
+
+      <!-- Metric cards -->
+      <div class="metrics-row">
+        <div class="metric-card">
+          <p class="metric-value" id="m-songs">–</p>
+          <p class="metric-label">Songs</p>
+        </div>
+        <div class="metric-card">
+          <p class="metric-value" id="m-playlists">–</p>
+          <p class="metric-label">Playlists</p>
+        </div>
+        <div class="metric-card">
+          <p class="metric-value" id="m-artists">–</p>
+          <p class="metric-label">Artists</p>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="charts-row">
+        <div class="chart-card">
+          <p class="chart-title">Songs by Year</p>
+          <canvas id="chart-years" aria-label="Songs by year bar chart"></canvas>
+        </div>
+        <div class="chart-card">
+          <p class="chart-title">Top 10 Genres</p>
+          <canvas id="chart-genres" aria-label="Top 10 genres bar chart"></canvas>
+        </div>
+      </div>
+
+      <p id="analytics-error" class="error hidden" role="alert"></p>
+    </div>
+  </main>
+
+  <script>
+    // ── Chart instances (kept for update) ─────────────────────────────────────
+    let yearChart = null;
+    let genreChart = null;
+    let allGenres = [];
+    let allPlaylists = [];
+
+    // ── Chart base options ────────────────────────────────────────────────────
+    function chartOpts(extra = {}) {
+      return {
+        responsive: true,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#111',
+            borderColor: '#444',
+            borderWidth: 1,
+            titleColor: '#f0f0f0',
+            bodyColor: '#ccc',
+          },
+        },
+        scales: {
+          x: { ticks: { color: '#777', font: { size: 11 } }, grid: { color: '#2a2a2a' } },
+          y: { ticks: { color: '#777', font: { size: 11 } }, grid: { color: '#2a2a2a' }, beginAtZero: true },
+        },
+        ...extra,
+      };
+    }
+
+    // ── API helpers ───────────────────────────────────────────────────────────
+    async function fetchStats(genres = [], yearFrom = null, yearTo = null, playlistIds = []) {
+      const p = new URLSearchParams();
+      // omit playlist params when all are selected (same as no filter)
+      if (playlistIds.length && playlistIds.length < allPlaylists.length) {
+        playlistIds.forEach(id => p.append('playlist_id', id));
+      }
+      // omit genre params when all are selected (same as no filter)
+      if (genres.length && genres.length < allGenres.length) {
+        genres.forEach(g => p.append('genre', g));
+      }
+      if (yearFrom != null) p.set('year_from', yearFrom);
+      if (yearTo   != null) p.set('year_to',   yearTo);
+      const qs = p.toString();
+      const r = await fetch('/api/analytics/stats' + (qs ? '?' + qs : ''));
+      if (!r.ok) throw new Error(`API error ${r.status}`);
+      return r.json();
+    }
+
+    // ── Metrics ───────────────────────────────────────────────────────────────
+    function updateMetrics(data) {
+      document.getElementById('m-songs').textContent    = data.total_tracks.toLocaleString();
+      document.getElementById('m-playlists').textContent = data.playlists.length.toLocaleString();
+      document.getElementById('m-artists').textContent  = data.total_artists.toLocaleString();
+    }
+
+    // ── Charts ────────────────────────────────────────────────────────────────
+    function renderCharts(data) {
+      yearChart = new Chart(document.getElementById('chart-years'), {
+        type: 'bar',
+        data: {
+          labels: data.year_distribution.map(d => d.year),
+          datasets: [{ data: data.year_distribution.map(d => d.count), backgroundColor: '#b4ff00', borderRadius: 3, borderSkipped: false }],
+        },
+        options: chartOpts(),
+      });
+
+      const top10 = data.genre_distribution.slice(0, 10);
+      genreChart = new Chart(document.getElementById('chart-genres'), {
+        type: 'bar',
+        data: {
+          labels: top10.map(d => d.genre),
+          datasets: [{ data: top10.map(d => d.count), backgroundColor: '#f0187a', borderRadius: 3, borderSkipped: false }],
+        },
+        options: chartOpts({
+          indexAxis: 'y',
+          scales: {
+            x: { ticks: { color: '#777', font: { size: 11 } }, grid: { color: '#2a2a2a' }, beginAtZero: true },
+            y: { ticks: { color: '#ccc', font: { size: 11 } }, grid: { color: '#2a2a2a' } },
+          },
+        }),
+      });
+    }
+
+    function updateCharts(data) {
+      yearChart.data.labels           = data.year_distribution.map(d => d.year);
+      yearChart.data.datasets[0].data = data.year_distribution.map(d => d.count);
+      yearChart.update();
+
+      const top10 = data.genre_distribution.slice(0, 10);
+      genreChart.data.labels           = top10.map(d => d.genre);
+      genreChart.data.datasets[0].data = top10.map(d => d.count);
+      genreChart.update();
+    }
+
+    // ── Playlist dropdown ─────────────────────────────────────────────────────
+    function populatePlaylists(playlists) {
+      allPlaylists = playlists.map(p => p.playlist_id);
+      const container = document.getElementById('playlist-checkboxes');
+      container.innerHTML = '';
+      playlists.forEach(pl => {
+        const label = document.createElement('label');
+        label.className = 'genre-option';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = pl.playlist_id;
+        cb.checked = true;
+        cb.addEventListener('change', syncPlaylistLabel);
+        const span = document.createElement('span');
+        span.textContent = pl.name;
+        label.appendChild(cb);
+        label.appendChild(span);
+        container.appendChild(label);
+      });
+      syncPlaylistLabel();
+    }
+
+    function getSelectedPlaylists() {
+      return [...document.querySelectorAll('#playlist-checkboxes input:checked')].map(el => el.value);
+    }
+
+    function syncPlaylistLabel() {
+      const total   = document.querySelectorAll('#playlist-checkboxes input').length;
+      const checked = document.querySelectorAll('#playlist-checkboxes input:checked').length;
+      const lbl = document.getElementById('playlist-dropdown-label');
+      lbl.textContent = checked === total ? 'All playlists' : checked === 0 ? 'No playlists' : `${checked} of ${total} playlists`;
+    }
+
+    document.getElementById('playlist-dropdown-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      const menu = document.getElementById('playlist-dropdown-menu');
+      const open = menu.classList.toggle('hidden');
+      document.getElementById('playlist-dropdown-btn').setAttribute('aria-expanded', String(!open));
+    });
+
+    document.getElementById('btn-all-playlists').addEventListener('click', () => {
+      document.querySelectorAll('#playlist-checkboxes input').forEach(el => { el.checked = true; });
+      syncPlaylistLabel();
+    });
+
+    document.getElementById('btn-no-playlists').addEventListener('click', () => {
+      document.querySelectorAll('#playlist-checkboxes input').forEach(el => { el.checked = false; });
+      syncPlaylistLabel();
+    });
+
+    // ── Genre dropdown ────────────────────────────────────────────────────────
+    // items = [{genre, count}, ...] already sorted by count desc from backend
+    function populateGenres(items) {
+      allGenres = items.map(d => d.genre);
+      const container = document.getElementById('genre-checkboxes');
+      container.innerHTML = '';
+      items.forEach(({ genre, count }) => {
+        const label = document.createElement('label');
+        label.className = 'genre-option';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = genre;
+        cb.checked = true;
+        cb.addEventListener('change', syncGenreLabel);
+        const span = document.createElement('span');
+        span.textContent = genre;
+        const badge = document.createElement('span');
+        badge.className = 'genre-count';
+        badge.textContent = count;
+        label.appendChild(cb);
+        label.appendChild(span);
+        label.appendChild(badge);
+        container.appendChild(label);
+      });
+      syncGenreLabel();
+    }
+
+    function getSelectedGenres() {
+      return [...document.querySelectorAll('#genre-checkboxes input:checked')].map(el => el.value);
+    }
+
+    function syncGenreLabel() {
+      const total   = document.querySelectorAll('#genre-checkboxes input').length;
+      const checked = document.querySelectorAll('#genre-checkboxes input:checked').length;
+      const lbl = document.getElementById('genre-dropdown-label');
+      lbl.textContent = checked === total ? 'All genres' : checked === 0 ? 'No genres' : `${checked} of ${total} genres`;
+    }
+
+    document.getElementById('genre-dropdown-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      const menu = document.getElementById('genre-dropdown-menu');
+      const open = menu.classList.toggle('hidden');
+      document.getElementById('genre-dropdown-btn').setAttribute('aria-expanded', String(!open));
+    });
+
+    document.getElementById('btn-all-genres').addEventListener('click', () => {
+      document.querySelectorAll('#genre-checkboxes input').forEach(el => { el.checked = true; });
+      syncGenreLabel();
+    });
+
+    document.getElementById('btn-no-genres').addEventListener('click', () => {
+      document.querySelectorAll('#genre-checkboxes input').forEach(el => { el.checked = false; });
+      syncGenreLabel();
+    });
+
+    // Close dropdowns when clicking outside
+    document.addEventListener('click', e => {
+      if (!document.getElementById('playlist-dropdown').contains(e.target)) {
+        document.getElementById('playlist-dropdown-menu').classList.add('hidden');
+        document.getElementById('playlist-dropdown-btn').setAttribute('aria-expanded', 'false');
+      }
+      if (!document.getElementById('genre-dropdown').contains(e.target)) {
+        document.getElementById('genre-dropdown-menu').classList.add('hidden');
+        document.getElementById('genre-dropdown-btn').setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    // ── Shared helper: collect current filter values ──────────────────────────
+    function currentFilters() {
+      const genres     = getSelectedGenres();
+      const playlistIds = getSelectedPlaylists();
+      const yearFrom   = parseInt(document.getElementById('year-from').value) || null;
+      const yearTo     = parseInt(document.getElementById('year-to').value)   || null;
+      return { genres, yearFrom, yearTo, playlistIds };
+    }
+
+    // ── Apply filters ─────────────────────────────────────────────────────────
+    document.getElementById('btn-apply-filters').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-apply-filters');
+      btn.disabled = true;
+      btn.textContent = '…';
+      try {
+        const { genres, yearFrom, yearTo, playlistIds } = currentFilters();
+        const data = await fetchStats(genres, yearFrom, yearTo, playlistIds);
+        updateMetrics(data);
+        updateCharts(data);
+      } catch (err) {
+        const el = document.getElementById('analytics-error');
+        el.textContent = 'Could not apply filters: ' + err.message;
+        el.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Apply filters';
+      }
+    });
+
+    // ── Play with this selection ──────────────────────────────────────────────
+    document.getElementById('btn-play-selection').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-play-selection');
+      btn.disabled = true;
+      btn.textContent = '…';
+      try {
+        const { genres, yearFrom, yearTo, playlistIds } = currentFilters();
+        const genresToSend    = (genres.length && genres.length < allGenres.length) ? genres : [];
+        const playlistsToSend = (playlistIds.length && playlistIds.length < allPlaylists.length) ? playlistIds : [];
+        const r = await fetch('/api/game/filter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            genres: genresToSend,
+            year_from: yearFrom,
+            year_to: yearTo,
+            playlist_ids: playlistsToSend,
+          }),
+        });
+        if (!r.ok) throw new Error(`Filter API error ${r.status}`);
+        sessionStorage.setItem('vv-autostart', '1');
+        window.location.href = '/';
+      } catch (err) {
+        const el = document.getElementById('analytics-error');
+        el.textContent = 'Could not set game filter: ' + err.message;
+        el.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = '▶ Play with this selection';
+      }
+    });
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+    async function init() {
+      try {
+        const data = await fetchStats();
+        // Pre-fill year range from actual data
+        if (data.year_distribution.length) {
+          const years = data.year_distribution.map(d => d.year);
+          document.getElementById('year-from').value = Math.min(...years);
+          document.getElementById('year-to').value   = Math.max(...years);
+        }
+        populatePlaylists(data.playlists);
+        populateGenres(data.genre_distribution);
+        updateMetrics(data);
+        renderCharts(data);
+      } catch (err) {
+        const el = document.getElementById('analytics-error');
+        el.textContent = 'Could not load analytics data: ' + err.message;
+        el.classList.remove('hidden');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

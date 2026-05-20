@@ -1,6 +1,8 @@
 """FastAPI router for analytics endpoints."""
 
-from fastapi import APIRouter, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from src.analytics.models import (
@@ -60,12 +62,20 @@ async def list_songs(
 
 
 @router.get("/stats", response_model=StatsResponse)
-async def get_analytics_stats(playlist_id: str | None = None) -> StatsResponse:
-    """Return year and genre distributions from DuckDB."""
+async def get_analytics_stats(
+    playlist_id: Annotated[list[str], Query()] = [],
+    genre: Annotated[list[str], Query()] = [],
+    year_from: int | None = None,
+    year_to: int | None = None,
+) -> StatsResponse:
+    """Return year and genre distributions from DuckDB, with optional filters."""
     db = get_db_client()
-    data = await run_in_threadpool(get_stats, db, playlist_id)
+    data = await run_in_threadpool(
+        get_stats, db, playlist_id or None, genre or None, year_from, year_to
+    )
     return StatsResponse(
         total_tracks=data["total_tracks"],
+        total_artists=data["total_artists"],
         year_distribution=[YearBucket(**b) for b in data["year_distribution"]],
         genre_distribution=[GenreBucket(**b) for b in data["genre_distribution"]],
         playlists=[DBPlaylistInfo(**p) for p in data["playlists"]],
