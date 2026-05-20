@@ -1,48 +1,65 @@
 ---
-name: JS architecture patterns
+name: js-architecture
 description: DOM ref caching rules, render() ownership of UI state, play state management, multi-player state model, and shuffle correctness in script.js
-type: project
+metadata:
+  type: project
 ---
 
 ## DOM ref caching
 - All frequently accessed elements are cached as `const` at the top of the DOM refs block
-- Cached: startScreen, gameScreen, timelineEl, currentCard, songControls, btnNewSong, btnPlayPause, btnReveal, btnSkip, btnAddWildcard, stagingArea, btnConfig, configPanel, errorMsg, scoreDisplay, wildcardDisplay, wildcardCount, winScreen, btnReset, btnStart, playersList, winScoreStat, winTitle, deviceSelect
+- Cached: startScreen, gameScreen, timelineEl, currentCard, songControls, btnNewSong, btnPlayPause, btnReveal, btnSkip, btnAddWildcard, stagingArea, btnConfig, configPanel, errorMsg, scoreDisplay, wildcardDisplay, wildcardCount, winScreen, btnReset, btnStart, playersList, winScoreStat, winTitle, deviceSelect, wrongPopup, wrongPopupNext, btnWrongCont, btnNextTurn
 - Acceptable uncached: `win-score-select`, `player-count-select`, `player-names-config`, `btn-play-again`, `btn-refresh-devices` — used only for one-shot event wiring or `getElementById` inside functions
-- `game.winScore` initial value reads `win-score-select` directly — must stay before the DOM refs block (inside the `game` object literal)
+- `game.winScore` initial value reads `win-score-select` directly — must stay inside the `game` object literal (before the DOM refs block is finalized)
 
-## Multi-player state model (added v1.1)
-- `game.players` is an array of `{name, score, wildcards, timeline, colorPool}` — one entry per player
+## api object — all fetch goes through helpers
+- `api._get(path)` — GET, throws on non-ok, returns parsed JSON
+- `api._post(path, body?)` — POST, optional JSON body, throws on non-ok, returns parsed JSON or null
+- `api._put(path)` — PUT (no body), throws on non-ok, returns parsed JSON or null
+- `api.setDevice(id)` routes through `api._put` — NOT raw fetch; this was a past bug, do not revert
+- When callers want to swallow errors silently, use `.catch(() => {})` at the call site
+
+## Multi-player state model
+- `game.players` — `Array<{name, score, wildcards, timeline, colorPool}>`
 - `game.currentPlayerIndex` tracks whose turn it is
-- `game.awaitingNextTurn` is `true` after a correct REVEAL until NEW SONG is clicked (turn advances lazily)
-- `currentPlayer()` arrow function returns `game.players[game.currentPlayerIndex]` — always use this, never index directly
-- `syncPlayersFromResponse(data)` syncs `score`/`wildcards`/`currentPlayerIndex` from any `PlayersResponse`; does NOT touch `timeline` or `colorPool` (those are frontend-only)
-- Turn advances happen at two points: (a) wrong REVEAL → `api.nextTurn()` called immediately in the 1500ms timeout; (b) correct REVEAL → `game.awaitingNextTurn = true`, then `api.nextTurn()` called at the start of the next NEW SONG click
+- `game.awaitingNextTurn` — `true` after a correct REVEAL until NEW SONG/NEXT TURN is clicked
+- `currentPlayer()` returns `game.players[game.currentPlayerIndex]` — always use this, never index directly
+- `syncPlayersFromResponse(data)` syncs `score`/`wildcards`/`currentPlayerIndex` from `PlayersResponse`; does NOT touch `timeline` or `colorPool` (frontend-only fields)
+- Turn advances: (a) wrong reveal → `api.nextTurn()` in 1500 ms timeout (single player) or on CONTINUE click (multi-player); (b) correct reveal → `game.awaitingNextTurn = true`, `api.nextTurn()` deferred to next NEW SONG click
+
+## Single-player wrong-reveal safety
+- The 1500 ms `setTimeout` callback checks `if (game.phase !== PHASE.WRONG) return` before calling `api.nextTurn()` — guards against stale callbacks if the phase changed before the timer fires
+- The callback wraps `api.nextTurn()` in `try/catch` and calls `showError` + `render()` on failure
 
 ## render() call chain
-- `render()` → `renderPlayers()`, `renderTimeline()`, `renderScore()`, wildcard count, `updateUI()`
-- `renderPlayers()` builds `.player-chip` elements in `#players-list`; current player gets `.player-chip--current`
-- `renderTimeline()` reads from `currentPlayer()?.timeline ?? []`
-- `renderScore()` reads from `currentPlayer()?.score ?? 0`
-- All three use optional chaining with `?? 0` fallback to handle the brief window before players are initialized
+- `render()` → `renderPlayers()`, `renderTimeline()`, `renderScore()`, `wildcardCount.textContent`, `updateUI()`
+- All helpers use optional chaining (`currentPlayer()?.score ?? 0`) to handle the idle phase before players are initialized
 
-## render() and updateUI() own all UI state
-- `btnPlayPause.textContent` is set exclusively in `updateUI()` based on `game.playState`; never set imperatively in event handlers
-- All UI visibility is toggled in `updateUI()` via `classList.toggle('hidden', condition)`
+## updateUI() owns all UI visibility
+- All `classList.toggle('hidden', condition)` calls live exclusively in `updateUI()`
+- `btnPlayPause.innerHTML` is set in `updateUI()` (not event handlers) — keeps `aria-hidden` glyph wrapper intact
+- Focus management is in `updateUI()`: win screen shows → `btn-play-again.focus()`; wrong popup shows → `btnWrongCont.focus()`
+- `wasWonHidden` snapshot before toggling winScreen is used to fire focus only on the transition, not on every render while WON
 
-## Play state transitions (PLAY.IDLE → PLAYING → PAUSED)
-- Transitions happen in event handlers; `render()` is called after state mutation to sync UI
-- When navigating away from a song (NEW SONG, SKIP, WIN), always `await api.pause()` before transitioning if `game.playState === PLAY.PLAYING`, then set `game.playState = PLAY.IDLE`
+## Config panel aria-expanded
+- `btnConfig` has `aria-expanded="false"` in HTML; the click handler updates it with `setAttribute('aria-expanded', String(!open))`
+- `btnConfig.innerHTML` is written in the handler to preserve the `<span aria-hidden="true">⚙</span>` wrapper — do not use `textContent` here
+
+## Player name inputs
+- `rebuildPlayerNameInputs(count)` creates inputs with `id="player-name-{i}"` and matching `<label for="...">` — no `placeholder` attribute is set
+- Name fallback in btnStart handler is `el.value.trim() || \`Player ${i + 1}\`` (index-based, 1-indexed)
 
 ## shuffledColors()
-- Uses Fisher-Yates (Knuth) for uniform distribution
-- Returns indices 0–9 shuffled; consumed via `currentPlayer().colorPool.shift()` in the REVEAL handler (per-player pool)
-- The old `sort(() => Math.random() - 0.5)` pattern is biased — do not revert
+- Fisher-Yates (Knuth) for uniform distribution — returns indices 0–9 shuffled
+- Consumed via `currentPlayer().colorPool.shift()` in REVEAL handler (per-player pool)
 
-## renderTimeline() loop pattern
-- Iterates `i = 0..timeline.length` (inclusive) — renders drop zones/pending slots between and around cards
-- Drop zones appear at every slot in PLACING; all slots except current `placedAtIndex` in PLACED
-- WRONG phase renders the pending card with `isWrong=true` at `placedAtIndex`
+## renderTimeline() loop
+- Iterates `i = 0..timeline.length` (inclusive) — renders drop zones/pending slots between and around all cards
+- PLACING: drop zone at every slot; PLACED: all slots except `placedAtIndex`; WRONG: pending card at `placedAtIndex` with `isWrong=true`
 
-## api._post body support
-- `api._post(path, body = null)` — body is optional; when provided, sets `Content-Type: application/json` and JSON-stringifies
-- `api.initPlayers(names)` sends `{ names: [...] }` — the outer object is the `InitPlayersRequest` Pydantic model shape
+## attachDragHandlers(el)
+- Call for any new draggable element: `currentCard` (wired once at startup), `makePendingCard(false, true)` (wired on each renderTimeline call in PLACED phase)
+- Sets `e.dataTransfer.effectAllowed = 'move'` and adds/removes `.dragging` class
+
+## renderPlayers() ARIA
+- Only the current chip gets `aria-current="true"` — non-current chips get no `aria-current` attribute (not `aria-current="false"`)
+- Each chip gets `role="listitem"` since `#players-list` has `role="list"`
