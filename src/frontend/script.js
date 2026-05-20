@@ -23,15 +23,20 @@ const api = {
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
     return res.json().catch(() => null);
   },
+  async _put(path) {
+    const res = await fetch(path, { method: 'PUT' });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
+    return res.json().catch(() => null);
+  },
   referenceYear: () => api._get('/api/reference-year'),
   initPlayers:   (names) => api._post('/api/players/init', { names }),
   nextTurn:      () => api._post('/api/turn/next'),
   addScore:      () => api._post('/api/score/add'),
   addWildcard:   () => api._post('/api/wildcard/add'),
   useWildcard:   () => api._post('/api/wildcard/use'),
-  getSong: () => api._get('/api/song'),
+  getSong:    () => api._get('/api/song'),
   getDevices: () => api._get('/api/devices'),
-  setDevice:  (id) => fetch(`/api/device/${id}`, { method: 'PUT' }),
+  setDevice:  (id) => api._put(`/api/device/${id}`),
   play:       (trackId) => api._post(`/api/play/${trackId}`),
   pause:      () => api._post('/api/pause'),
   resume:     () => api._post('/api/resume'),
@@ -90,7 +95,9 @@ const btnNextTurn     = document.getElementById('btn-next-turn');
 btnConfig.addEventListener('click', () => {
   const open = !configPanel.classList.contains('hidden');
   configPanel.classList.toggle('hidden', open);
-  btnConfig.textContent = open ? '⚙ CONFIG' : '⚙ CONFIG ▲';
+  btnConfig.setAttribute('aria-expanded', String(!open));
+  // Preserve the decorative glyph prefix and update the label suffix only.
+  btnConfig.innerHTML = `<span aria-hidden="true">⚙</span> CONFIG${!open ? ' ▲' : ''}`;
 });
 
 document.getElementById('win-score-select').addEventListener('change', e => {
@@ -138,7 +145,7 @@ btnStart.addEventListener('click', async () => {
   try {
     const names = Array.from(
       document.getElementById('player-names-config').querySelectorAll('input'),
-    ).map(el => el.value.trim() || el.placeholder || `Player ${el.id.split('-').pop()}`);
+    ).map((el, i) => el.value.trim() || `Player ${i + 1}`);
 
     const [refYears, data] = await Promise.all([
       Promise.all(names.map(() => api.referenceYear())),
@@ -288,15 +295,24 @@ btnReveal.addEventListener('click', async () => {
       const nextIdx = (game.currentPlayerIndex + 1) % game.players.length;
       wrongPopupNext.textContent = `It's ${game.players[nextIdx].name}'s turn`;
       wrongPopup.classList.remove('hidden');
+      btnWrongCont.focus();
     } else {
       setTimeout(async () => {
-        const data = await api.nextTurn();
-        syncPlayersFromResponse(data);
-        game.awaitingNextTurn = false;
-        game.phase = PHASE.STARTED;
-        game.currentTrack = null;
-        game.placedAtIndex = null;
-        render();
+        // Guard: only advance if still in the wrong phase (not navigated away).
+        if (game.phase !== PHASE.WRONG) return;
+        try {
+          const data = await api.nextTurn();
+          syncPlayersFromResponse(data);
+          game.awaitingNextTurn = false;
+          game.phase = PHASE.STARTED;
+          game.currentTrack = null;
+          game.placedAtIndex = null;
+          render();
+        } catch (e) {
+          showError(e.message);
+          game.phase = PHASE.STARTED;
+          render();
+        }
       }, 1500);
     }
   }
@@ -450,12 +466,18 @@ function render() {
  * Renders player chips into #players-list.
  * The current player's chip gets the player-chip--current modifier class.
  */
+/**
+ * Renders player chips into #players-list.
+ * The current player's chip gets the player-chip--current modifier class.
+ */
 function renderPlayers() {
   playersList.innerHTML = '';
   game.players.forEach((p, i) => {
+    const isCurrent = i === game.currentPlayerIndex;
     const chip = document.createElement('div');
-    chip.className = 'player-chip' + (i === game.currentPlayerIndex ? ' player-chip--current' : '');
-    chip.setAttribute('aria-current', i === game.currentPlayerIndex ? 'true' : 'false');
+    chip.className = 'player-chip' + (isCurrent ? ' player-chip--current' : '');
+    chip.setAttribute('role', 'listitem');
+    if (isCurrent) chip.setAttribute('aria-current', 'true');
 
     const nameEl = document.createElement('span');
     nameEl.className = 'player-chip__name';
@@ -569,30 +591,43 @@ function updateUI() {
   const { phase } = game;
   const hasSong   = game.currentTrack !== null;
   const wildcards = currentPlayer()?.wildcards ?? 0;
+  const wasWonHidden = winScreen.classList.contains('hidden');
 
   currentCard.classList.toggle('hidden', phase !== PHASE.PLACING);
   currentCard.draggable = phase === PHASE.PLACING;
 
   songControls.classList.toggle('hidden', !hasSong || phase === PHASE.WRONG);
   btnReveal.disabled = phase !== PHASE.PLACED;
+  btnReveal.title = 'Reveal the song year and check your placement';
 
-  btnPlayPause.textContent = game.playState === PLAY.PLAYING ? '⏸ PAUSE' : '▶ PLAY';
+  btnPlayPause.innerHTML = game.playState === PLAY.PLAYING
+    ? '<span aria-hidden="true">⏸</span> PAUSE'
+    : '<span aria-hidden="true">▶</span> PLAY';
 
   btnNewSong.classList.toggle('hidden', phase !== PHASE.STARTED || game.awaitingNextTurn);
   btnNextTurn.classList.toggle('hidden', phase !== PHASE.STARTED || !game.awaitingNextTurn);
 
   scoreDisplay.classList.toggle('hidden', phase === PHASE.IDLE);
-  winScreen.classList.toggle('hidden', phase !== PHASE.WON);
+
+  const isWon = phase === PHASE.WON;
+  winScreen.classList.toggle('hidden', !isWon);
+  // Move focus into the win dialog when it first becomes visible.
+  if (isWon && wasWonHidden) {
+    document.getElementById('btn-play-again').focus();
+  }
 
   wildcardDisplay.classList.toggle('hidden', phase === PHASE.IDLE);
-  btnReset.classList.toggle('hidden', phase === PHASE.IDLE || phase === PHASE.WON);
-  stagingArea.classList.toggle('hidden', phase === PHASE.WON);
+  btnReset.classList.toggle('hidden', phase === PHASE.IDLE || isWon);
+  stagingArea.classList.toggle('hidden', isWon);
 
   btnSkip.classList.toggle('hidden', !hasSong || phase === PHASE.WRONG);
   btnSkip.disabled = wildcards < 1;
-  btnSkip.title = wildcards < 1 ? 'No wildcards available' : 'Skip this song and get a new one (uses 1 wildcard)';
+  btnSkip.title = wildcards < 1
+    ? 'No wildcards available'
+    : 'Skip this song and get a new one (uses 1 wildcard)';
 
-  btnAddWildcard.classList.toggle('hidden', !game.showAddWildcard || phase === PHASE.WON);
+  btnAddWildcard.classList.toggle('hidden', !game.showAddWildcard || isWon);
+  btnAddWildcard.title = 'Award a wildcard for naming the song title and artist';
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────

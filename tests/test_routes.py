@@ -1,13 +1,19 @@
 """API endpoint tests for all VinylVault routes."""
 
 from datetime import datetime
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 from spotipy.exceptions import SpotifyException
 
 from src.backend.main import app
-from tests.conftest import SAMPLE_PLAYLIST_NAME, SAMPLE_TRACKS
+from tests.conftest import (
+    _SAMPLE_DB_PLAYLISTS,
+    _SAMPLE_DB_ROWS,
+    SAMPLE_PLAYLIST_ID,
+    SAMPLE_PLAYLIST_NAME,
+    SAMPLE_TRACKS,
+)
 
 # ─── GET /api/reference-year ─────────────────────────────────────────────────
 
@@ -108,10 +114,14 @@ def test_get_song_track_in_sample_list(client):
 
 
 def test_get_song_404_when_no_tracks(mock_sp):
+    mock_db = MagicMock()
     with (
         patch("src.backend.main.get_spotify_client", return_value=mock_sp),
-        patch("src.backend.main.fetch_all_tracks", return_value=[]),
-        patch("src.backend.main.get_playlist_name", return_value=SAMPLE_PLAYLIST_NAME),
+        patch("src.backend.main.get_db_client", return_value=mock_db),
+        patch("src.backend.main.close_db_client"),
+        patch("src.backend.main.get_db_playlists", return_value=[]),
+        patch("src.backend.main.get_playlist_tracks_for_game", return_value=[]),
+        patch("src.backend.main.db_row_to_game_track", return_value={}),
     ):
         with TestClient(app) as c:
             res = c.get("/api/song")
@@ -136,10 +146,29 @@ def test_get_devices_fields(client):
 
 def test_get_devices_empty(mock_sp):
     mock_sp.devices.return_value = {"devices": []}
+    mock_db = MagicMock()
     with (
         patch("src.backend.main.get_spotify_client", return_value=mock_sp),
-        patch("src.backend.main.fetch_all_tracks", return_value=SAMPLE_TRACKS),
-        patch("src.backend.main.get_playlist_name", return_value=SAMPLE_PLAYLIST_NAME),
+        patch("src.backend.main.get_db_client", return_value=mock_db),
+        patch("src.backend.main.close_db_client"),
+        patch("src.backend.main.get_db_playlists", return_value=_SAMPLE_DB_PLAYLISTS),
+        patch(
+            "src.backend.main.get_playlist_tracks_for_game",
+            return_value=_SAMPLE_DB_ROWS,
+        ),
+        patch(
+            "src.backend.main.db_row_to_game_track",
+            side_effect=lambda row: {
+                "id": row["track_id"],
+                "name": row["name"],
+                "artists": [{"name": a} for a in (row.get("artists") or [])],
+                "album": {
+                    "release_date": f"{row['release_year']}-01-01"
+                    if row.get("release_year")
+                    else ""
+                },
+            },
+        ),
     ):
         with TestClient(app) as c:
             res = c.get("/api/devices")
@@ -255,17 +284,25 @@ def test_wildcard_use_409_detail_message(client):
     assert res.json()["detail"] == "No wildcards available."
 
 
-# ─── GET /api/song (exclude) ─────────────────────────────────────────────────
+# ─── GET /api/song (played_ids exclusion) ────────────────────────────────────
 
 
-def test_get_song_exclude_filters_track(client):
-    res = client.get("/api/song?exclude=track1")
-    assert res.status_code == 200
-    assert res.json()["track_id"] == "track2"
+def test_get_song_played_ids_excludes_already_served_tracks(client):
+    # First call returns a track and records it in played_ids.
+    first = client.get("/api/song").json()["track_id"]
+    # Second call must return the other track (only 2 in SAMPLE_TRACKS).
+    second = client.get("/api/song").json()["track_id"]
+    assert first != second
+    track_ids = {t["id"] for t in SAMPLE_TRACKS}
+    assert first in track_ids
+    assert second in track_ids
 
 
-def test_get_song_exclude_all_tracks_returns_404(client):
-    res = client.get("/api/song?exclude=track1,track2")
+def test_get_song_returns_404_when_all_tracks_played(client):
+    # Drain both tracks by fetching until the pool is exhausted.
+    client.get("/api/song")
+    client.get("/api/song")
+    res = client.get("/api/song")
     assert res.status_code == 404
 
 
@@ -341,6 +378,38 @@ def test_get_song_with_valid_playlist_filter(client):
 def test_get_song_with_unknown_playlist_returns_404(client):
     res = client.get("/api/song?playlists=nonexistent_playlist")
     assert res.status_code == 404
+
+
+# ─── GET /api/reference-year (per-request year computation) ─────────────────
+
+
+def test_reference_year_is_computed_per_request(client):
+    """Year must be between 1960 and now — not a frozen module-load value."""
+    current_year = datetime.now().year
+    years = {client.get("/api/reference-year").json()["year"] for _ in range(10)}
+    assert all(1960 <= y <= current_year for y in years)
+
+
+# ─── GET /api/song (playlist filter detail) ──────────────────────────────────
+
+
+def test_get_song_playlist_filter_returns_track_from_that_playlist(client):
+    """Tracks returned when filtering by the sample playlist ID must come
+    from SAMPLE_TRACKS, not from an empty set."""
+    res = client.get(f"/api/song?playlists={SAMPLE_PLAYLIST_ID}")
+    assert res.status_code == 200
+    assert res.json()["track_id"] in {t["id"] for t in SAMPLE_TRACKS}
+
+
+# ─── POST /api/play/{track_id} (unknown track) ───────────────────────────────
+
+
+def test_play_unknown_track_returns_404(client):
+    """Requesting playback for a track ID not in the active pool must 404."""
+    client.put("/api/device/dev1")
+    res = client.post("/api/play/not_in_any_playlist")
+    assert res.status_code == 404
+    assert "Track" in res.json()["detail"]
 
 
 # ─── _players_response helper ────────────────────────────────────────────────

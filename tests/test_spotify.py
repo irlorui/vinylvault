@@ -10,9 +10,8 @@ from spotipy.exceptions import SpotifyException
 from src.backend.models import DeviceResponse, TrackResponse
 from src.backend.spotify import (
     _spotify_op,
-    fetch_all_tracks,
+    fetch_all_tracks_enriched,
     get_devices,
-    get_playlist_name,
     get_random_track,
     pause_track,
     play_track,
@@ -53,7 +52,107 @@ def test_spotify_op_converts_non_403_detail_message():
     assert exc_info.value.detail == "Spotify error."
 
 
-# ─── fetch_all_tracks ────────────────────────────────────────────────────────
+def test_spotify_op_handles_exception_subclass_without_http_status():
+    """getattr guard must not raise AttributeError on SpotifyException subclasses
+    that omit http_status — they should fall through to the 502 branch."""
+
+    class BareSpotifyException(SpotifyException):
+        """Subclass that never sets http_status."""
+
+        def __init__(self):
+            # Deliberately skip SpotifyException.__init__ so http_status is absent.
+            Exception.__init__(self, "bare error")
+
+    exc = BareSpotifyException()
+    assert not hasattr(exc, "http_status"), "precondition: http_status must be absent"
+
+    with pytest.raises(HTTPException) as exc_info:
+        with _spotify_op():
+            raise exc
+    assert exc_info.value.status_code == 502
+    assert exc_info.value.detail == "Spotify error."
+
+
+# ─── fetch_all_tracks_enriched ───────────────────────────────────────────────
+
+
+def _make_enriched_item(track_id: str, name: str, year: str, added_at: str) -> dict:
+    """Build a playlist_tracks item as returned by the Spotify API."""
+    return {
+        "added_at": added_at,
+        "track": {
+            "id": track_id,
+            "name": name,
+            "uri": f"spotify:track:{track_id}",
+            "artists": [{"id": "artist1", "name": "Artist"}],
+            "album": {
+                "id": "album1",
+                "name": "Album",
+                "release_date": f"{year}-01-01",
+            },
+        },
+    }
+
+
+def test_fetch_all_tracks_enriched_single_page():
+    sp = MagicMock(spec=spotipy.Spotify)
+    sp.playlist_tracks.return_value = {
+        "items": [_make_enriched_item("t1", "Song A", "1980", "2024-01-01T00:00:00Z")],
+        "next": None,
+    }
+    tracks = fetch_all_tracks_enriched(sp, "playlist123")
+    assert len(tracks) == 1
+    assert tracks[0]["id"] == "t1"
+    assert tracks[0]["added_at"] == "2024-01-01T00:00:00Z"
+
+
+def test_fetch_all_tracks_enriched_pagination():
+    sp = MagicMock(spec=spotipy.Spotify)
+    page1 = {
+        "items": [_make_enriched_item("t1", "Song A", "1980", "2024-01-01T00:00:00Z")],
+        "next": "page2_url",
+    }
+    page2 = {
+        "items": [_make_enriched_item("t2", "Song B", "1990", "2024-02-01T00:00:00Z")],
+        "next": None,
+    }
+    sp.playlist_tracks.return_value = page1
+    sp.next.return_value = page2
+
+    tracks = fetch_all_tracks_enriched(sp, "playlist123")
+    assert len(tracks) == 2
+    assert tracks[0]["id"] == "t1"
+    assert tracks[1]["id"] == "t2"
+    sp.next.assert_called_once_with(page1)
+
+
+def test_fetch_all_tracks_enriched_skips_tracks_without_id():
+    sp = MagicMock(spec=spotipy.Spotify)
+    sp.playlist_tracks.return_value = {
+        "items": [
+            {"added_at": "2024-01-01T00:00:00Z", "track": None},
+            {"added_at": "2024-01-01T00:00:00Z", "track": {"id": None, "name": "Bad"}},
+            _make_enriched_item("t1", "Good Song", "2000", "2024-01-01T00:00:00Z"),
+        ],
+        "next": None,
+    }
+    tracks = fetch_all_tracks_enriched(sp, "playlist123")
+    assert len(tracks) == 1
+    assert tracks[0]["id"] == "t1"
+
+
+def test_fetch_all_tracks_enriched_injects_added_at():
+    sp = MagicMock(spec=spotipy.Spotify)
+    added_at = "2023-06-15T12:00:00Z"
+    sp.playlist_tracks.return_value = {
+        "items": [_make_enriched_item("t1", "Song", "1999", added_at)],
+        "next": None,
+    }
+    tracks = fetch_all_tracks_enriched(sp, "playlist123")
+    assert tracks[0]["added_at"] == added_at
+
+
+# ─── get_random_track ────────────────────────────────────────────────────────
 
 
 def _make_track(track_id: str, name: str, year: str) -> dict:
@@ -63,61 +162,6 @@ def _make_track(track_id: str, name: str, year: str) -> dict:
         "artists": [{"name": "Artist"}],
         "album": {"release_date": f"{year}-01-01"},
     }
-
-
-def test_fetch_all_tracks_single_page():
-    sp = MagicMock(spec=spotipy.Spotify)
-    sp.playlist_tracks.return_value = {
-        "items": [{"track": _make_track("t1", "Song A", "1980")}],
-        "next": None,
-    }
-    tracks = fetch_all_tracks(sp, "playlist123")
-    assert len(tracks) == 1
-    assert tracks[0]["id"] == "t1"
-
-
-def test_fetch_all_tracks_pagination():
-    sp = MagicMock(spec=spotipy.Spotify)
-    page1 = {
-        "items": [{"track": _make_track("t1", "Song A", "1980")}],
-        "next": "page2_url",
-    }
-    page2 = {
-        "items": [{"track": _make_track("t2", "Song B", "1990")}],
-        "next": None,
-    }
-    sp.playlist_tracks.return_value = page1
-    sp.next.return_value = page2
-
-    tracks = fetch_all_tracks(sp, "playlist123")
-    assert len(tracks) == 2
-    assert tracks[0]["id"] == "t1"
-    assert tracks[1]["id"] == "t2"
-    sp.next.assert_called_once_with(page1)
-
-
-def test_fetch_all_tracks_skips_none_tracks():
-    sp = MagicMock(spec=spotipy.Spotify)
-    sp.playlist_tracks.return_value = {
-        "items": [{"track": None}, {"track": _make_track("t1", "Song A", "1980")}],
-        "next": None,
-    }
-    tracks = fetch_all_tracks(sp, "playlist123")
-    assert len(tracks) == 1
-    assert tracks[0]["id"] == "t1"
-
-
-# ─── get_playlist_name ───────────────────────────────────────────────────────
-
-
-def test_get_playlist_name_returns_name():
-    sp = MagicMock(spec=spotipy.Spotify)
-    sp.playlist.return_value = {"name": "My Playlist"}
-    assert get_playlist_name(sp, "playlist123") == "My Playlist"
-    sp.playlist.assert_called_once_with("playlist123", fields="name")
-
-
-# ─── get_random_track ────────────────────────────────────────────────────────
 
 
 def test_get_random_track_empty_list():

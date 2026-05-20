@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 import spotipy
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -47,7 +47,6 @@ from src.etl.transformer import db_row_to_game_track
 
 logger = logging.getLogger(__name__)
 
-_CURRENT_YEAR = datetime.now().year
 _EARLIEST_YEAR = 1960
 
 
@@ -108,6 +107,7 @@ app.include_router(analytics_router)
 
 
 def _players_response(gp: GamePlayers) -> PlayersResponse:
+    """Build a PlayersResponse from the current GamePlayers state."""
     return PlayersResponse(
         players=[
             PlayerState(name=p.name, score=p.score.value, wildcards=p.wildcards.value)
@@ -151,7 +151,9 @@ def get_device_id(request: Request) -> str | None:
 @app.get("/api/reference-year", response_model=ReferenceYearResponse)
 async def get_reference_year() -> ReferenceYearResponse:
     """Return a random year between 1960 and the current year as the timeline anchor."""
-    return ReferenceYearResponse(year=random.randint(_EARLIEST_YEAR, _CURRENT_YEAR))
+    return ReferenceYearResponse(
+        year=random.randint(_EARLIEST_YEAR, datetime.now(timezone.utc).year)
+    )
 
 
 @app.post("/api/players/init", response_model=PlayersResponse)
@@ -215,7 +217,9 @@ async def get_song(
     request: Request,
     tracks: list[dict] = Depends(get_tracks),
     tracks_by_playlist: dict[str, list[dict]] = Depends(get_tracks_by_playlist),
-    playlists: str = "",
+    playlists: str = Query(
+        default="", description="Comma-separated playlist IDs to draw from"
+    ),  # noqa: E501
 ) -> TrackResponse:
     """Return a random track, optionally filtered to a subset of playlists."""
     if playlists:
@@ -260,7 +264,7 @@ async def play_song(
     device_id: str | None = Depends(get_device_id),
 ) -> None:
     """Trigger playback of the given track on the pinned Spotify device."""
-    if track_id not in {t["id"] for t in tracks}:
+    if not any(t["id"] == track_id for t in tracks):
         raise HTTPException(status_code=404, detail="Track not in playlist.")
     await run_in_threadpool(play_track, sp, track_id, device_id)
 

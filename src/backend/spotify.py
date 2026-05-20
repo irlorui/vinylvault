@@ -20,7 +20,7 @@ def _spotify_op():
     try:
         yield
     except SpotifyException as e:
-        if e.http_status == 403:
+        if getattr(e, "http_status", None) == 403:
             raise HTTPException(status_code=403, detail="Spotify Premium required.")
         raise HTTPException(status_code=502, detail="Spotify error.") from e
 
@@ -38,25 +38,11 @@ def get_spotify_client() -> spotipy.Spotify:
     return spotipy.Spotify(auth_manager=auth_manager)
 
 
-def fetch_all_tracks(sp: spotipy.Spotify, playlist_id: str) -> list[dict]:
-    """Fetch every track from a playlist, following pagination."""
-    tracks = []
-    result = sp.playlist_tracks(
-        playlist_id,
-        fields="items(track(id,name,artists,album(release_date))),next",
-        limit=100,
-    )
-    while result:
-        tracks.extend(i["track"] for i in result["items"] if i.get("track") is not None)
-        result = sp.next(result) if result.get("next") else None
-    return tracks
-
-
 def fetch_all_tracks_enriched(sp: spotipy.Spotify, playlist_id: str) -> list[dict]:
     """Fetch every track from a playlist with extended metadata for ETL.
 
-    Unlike the game's fetch_all_tracks, this also retrieves album.id,
-    album.name, artists[].id, and added_at for enrichment and ETL watermarking.
+    Retrieves album.id, album.name, artists[].id, and added_at for genre
+    enrichment and ETL watermarking.
     """
     tracks = []
     result = sp.playlist_tracks(
@@ -65,13 +51,11 @@ def fetch_all_tracks_enriched(sp: spotipy.Spotify, playlist_id: str) -> list[dic
         limit=100,
     )
     while result:
-        batch = 0
         for item in result.get("items", []):
             track = item.get("track")
             if track and track.get("id"):
                 track["added_at"] = item.get("added_at")
                 tracks.append(track)
-                batch += 1
         result = sp.next(result) if result.get("next") else None
     return tracks
 

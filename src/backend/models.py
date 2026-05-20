@@ -1,6 +1,6 @@
 """Pydantic response models for the VinylVault API."""
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 class TrackResponse(BaseModel):
@@ -51,10 +51,10 @@ class PlaylistInfo(BaseModel):
 class GameFilterRequest(BaseModel):
     """Request body for POST /api/game/filter."""
 
-    genres: list[str] = []
+    genres: list[str] = Field(default_factory=list)
     year_from: int | None = None
     year_to: int | None = None
-    playlist_ids: list[str] = []
+    playlist_ids: list[str] = Field(default_factory=list)
 
 
 class InitPlayersRequest(BaseModel):

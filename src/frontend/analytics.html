@@ -17,7 +17,7 @@
         <img src="assets/vinyl-mark.svg" alt="" class="logo-mark">
         <span class="logo-vinyl">VINYL</span><span class="logo-vault">VAULT</span>
       </div>
-      <button id="btn-home" onclick="location.href='/'">HOME</button>
+      <button id="btn-home">HOME</button>
     </div>
 
     <div id="analytics-page">
@@ -94,11 +94,11 @@
       <div class="charts-row">
         <div class="chart-card">
           <p class="chart-title">Songs by Year</p>
-          <canvas id="chart-years" aria-label="Songs by year bar chart"></canvas>
+          <canvas id="chart-years" role="img" aria-label="Songs by year bar chart"></canvas>
         </div>
         <div class="chart-card">
           <p class="chart-title">Top 10 Genres</p>
-          <canvas id="chart-genres" aria-label="Top 10 genres bar chart"></canvas>
+          <canvas id="chart-genres" role="img" aria-label="Top 10 genres bar chart"></canvas>
         </div>
       </div>
 
@@ -329,6 +329,7 @@
     // ── Apply filters ─────────────────────────────────────────────────────────
     document.getElementById('btn-apply-filters').addEventListener('click', async () => {
       const btn = document.getElementById('btn-apply-filters');
+      const originalText = btn.textContent;
       btn.disabled = true;
       btn.textContent = '…';
       try {
@@ -342,13 +343,14 @@
         el.classList.remove('hidden');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Apply filters';
+        btn.textContent = originalText;
       }
     });
 
     // ── Play with this selection ──────────────────────────────────────────────
     document.getElementById('btn-play-selection').addEventListener('click', async () => {
       const btn = document.getElementById('btn-play-selection');
+      const originalText = btn.textContent;
       btn.disabled = true;
       btn.textContent = '…';
       try {
@@ -373,8 +375,13 @@
         el.textContent = 'Could not set game filter: ' + err.message;
         el.classList.remove('hidden');
         btn.disabled = false;
-        btn.textContent = '▶ Play with this selection';
+        btn.textContent = originalText;
       }
+    });
+
+    // ── Navigation ───────────────────────────────────────────────────────────
+    document.getElementById('btn-home').addEventListener('click', () => {
+      window.location.href = '/';
     });
 
     // ── Init ──────────────────────────────────────────────────────────────────
