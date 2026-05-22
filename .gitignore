@@ -8,4 +8,5 @@ CODEOWNERS
 htmlcov/
 .pytest_cache/
 .DS_Store
-data/
+data/*.duckdb
+data/*.csv
