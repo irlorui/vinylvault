@@ -4,6 +4,7 @@ import logging
 import random
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
 import spotipy
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
@@ -41,9 +42,11 @@ from src.etl.models import (
     ActivatePlaylistResponse,
     ETLRunRequest,
     ETLStatusResponse,
+    ImportPlaylistRequest,
 )
 from src.etl.pipeline import run_etl
 from src.etl.transformer import db_row_to_game_track
+from src.utils.csv_reader import append_playlist_id
 
 logger = logging.getLogger(__name__)
 
@@ -319,6 +322,40 @@ async def run_etl_route(
         )
     db = get_db_client()
     background_tasks.add_task(run_etl, body.playlist_uris, sp, db, status)
+    return ETLStatusResponse(
+        status="running",
+        playlists_processed=0,
+        tracks_upserted=0,
+        error=None,
+        started_at=datetime.now(timezone.utc),
+        finished_at=None,
+    )
+
+
+@app.post("/api/playlists/import", status_code=202, response_model=ETLStatusResponse)
+async def import_playlist(
+    body: ImportPlaylistRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    sp: spotipy.Spotify = Depends(get_sp),
+) -> ETLStatusResponse:
+    """Normalize URI, append to data/playlists.csv, and trigger ETL (202 Accepted).
+
+    The pipeline runs in the background; poll GET /api/etl/status for progress.
+    """
+    status = request.app.state.etl_status
+    if status["status"] == "running":
+        raise HTTPException(
+            status_code=409, detail="An ETL run is already in progress."
+        )
+    try:
+        req = ETLRunRequest(playlist_uris=[body.playlist_uri])
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    playlist_id = req.playlist_uris[0]
+    await run_in_threadpool(append_playlist_id, Path("data/playlists.csv"), playlist_id)
+    db = get_db_client()
+    background_tasks.add_task(run_etl, req.playlist_uris, sp, db, status)
     return ETLStatusResponse(
         status="running",
         playlists_processed=0,

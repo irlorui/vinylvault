@@ -9,6 +9,142 @@
   <link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    #catalog-desc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      gap: 1rem;
+    }
+    #btn-add-playlist {
+      background: transparent;
+      color: var(--color-accent);
+      border: 1px solid var(--color-accent);
+      padding: 0.4rem 1rem;
+      font-size: 0.8rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #btn-add-playlist:hover { background: rgba(180,255,0,.1); opacity: 1; }
+    .btn-secondary {
+      background: transparent;
+      color: #e0e0e0;
+      border: 1px solid var(--color-border-dim);
+    }
+    .playlist-uri-input {
+      background: transparent;
+      color: #e0e0e0;
+      border: 1px solid var(--color-border-mid);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      width: 100%;
+      margin-bottom: 0.5rem;
+    }
+    .playlist-uri-input:focus {
+      border-color: var(--color-accent);
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(180,255,0,.2);
+    }
+    .add-playlist-actions {
+      display: flex;
+      gap: 0.75rem;
+    }
+    .progress-bar-container {
+      height: 6px;
+      background: #2a2a2a;
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 0.75rem 0 0.5rem;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: #1db954;
+      width: 40%;
+    }
+    @keyframes slide-indeterminate {
+      0%   { transform: translateX(-100%); }
+      100% { transform: translateX(350%); }
+    }
+    .progress-bar-indeterminate {
+      animation: slide-indeterminate 1.4s ease-in-out infinite;
+    }
+    .etl-sub-text {
+      font-size: 0.8rem;
+      color: var(--color-text-muted);
+      min-height: 1.1em;
+    }
+    #add-playlist-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 500;
+    }
+    #add-playlist-overlay.hidden { display: none !important; }
+    #add-playlist-popup {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border-mid);
+      border-radius: var(--radius-panel);
+      padding: 2rem 2.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      width: 380px;
+    }
+    .popup-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--color-text);
+    }
+    #import-success-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 500;
+    }
+    #import-success-overlay.hidden { display: none !important; }
+    #import-success-popup {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border-mid);
+      border-radius: var(--radius-panel);
+      padding: 2rem 2.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      max-width: 380px;
+      text-align: center;
+    }
+    .import-result-icon {
+      font-size: 2.5rem;
+      line-height: 1;
+    }
+    .import-success-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+    .import-success-body {
+      font-size: 0.9rem;
+      color: var(--color-text-dim);
+    }
+    .playlist-warning {
+      font-size: 0.82rem;
+      color: #c47d00;
+      background: rgba(240, 165, 0, 0.12);
+      border: 1px solid rgba(240, 165, 0, 0.35);
+      border-radius: 6px;
+      padding: 0.55rem 0.75rem;
+      line-height: 1.45;
+    }
+  </style>
 </head>
 <body>
   <main>
@@ -22,7 +158,10 @@
 
     <div id="analytics-page">
       <h1 class="analytics-title">Song Catalog</h1>
-      <p >Filter the song catalog to use during your game</p>
+      <div id="catalog-desc-row">
+        <p>Add new playlists to the catalog or filter the existing songs to use during your game</p>
+        <button id="btn-add-playlist">+ Add Playlist</button>
+      </div>
 
       <!-- Filter bar -->
       <div class="filter-bar">
@@ -105,6 +244,44 @@
       <p id="analytics-error" class="error hidden" role="alert"></p>
     </div>
 
+    <!-- Add playlist modal -->
+    <div id="add-playlist-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="add-playlist-popup-title">
+      <div id="add-playlist-popup">
+        <div id="add-playlist-form">
+          <p id="add-playlist-popup-title" class="popup-title">Add Playlist</p>
+        <p class="playlist-warning">Avoid songs from compilation albums. They will not show original year.</p>
+          <input type="text" id="playlist-uri-input" class="playlist-uri-input"
+                 placeholder="Paste Spotify playlist URI, URL, or ID" autocomplete="off">
+          <div class="add-playlist-actions">
+            <button id="btn-submit-playlist">Submit</button>
+            <button id="btn-cancel-playlist" class="btn-secondary">Cancel</button>
+          </div>
+          <p id="add-playlist-form-error" class="error hidden" role="alert"></p>
+        </div>
+        <div id="add-playlist-progress" class="hidden">
+          <p class="popup-title">Importing playlist…</p>
+          <div class="progress-bar-container">
+            <div class="progress-bar-fill progress-bar-indeterminate"></div>
+          </div>
+          <p id="etl-tracks-text" class="etl-sub-text"></p>
+        </div>
+        <div id="add-playlist-error" class="hidden">
+          <p id="etl-error-text" class="error" role="alert"></p>
+          <button id="btn-retry-import" class="btn-secondary">Try again</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Import result popup -->
+    <div id="import-success-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="import-success-title">
+      <div id="import-success-popup">
+        <p id="import-result-icon" class="import-result-icon"></p>
+        <p id="import-success-title" class="import-success-title"></p>
+        <p id="etl-success-text" class="import-success-body"></p>
+        <button id="btn-refresh-catalog">Refresh Catalog</button>
+      </div>
+    </div>
+
     <footer style="align-self:flex-start;padding-top:1rem;">
       <img src="assets/Spotify_logo.svg" alt="Spotify logo" style="height:28px;">
     </footer>
@@ -167,6 +344,8 @@
 
     // ── Charts ────────────────────────────────────────────────────────────────
     function renderCharts(data) {
+      yearChart?.destroy();
+      genreChart?.destroy();
       yearChart = new Chart(document.getElementById('chart-years'), {
         type: 'bar',
         data: {
@@ -410,6 +589,97 @@
     }
 
     init();
+
+    // ── Add Playlist flow ────────────────────────────────────────────────────
+    let etlPollInterval = null;
+
+    function showAddPopup(state) {
+      // state: null = close modal | 'form' | 'progress' | 'error'
+      const overlay = document.getElementById('add-playlist-overlay');
+      overlay.classList.toggle('hidden', state === null);
+      document.getElementById('add-playlist-form').classList.toggle('hidden', state !== 'form');
+      document.getElementById('add-playlist-progress').classList.toggle('hidden', state !== 'progress');
+      document.getElementById('add-playlist-error').classList.toggle('hidden', state !== 'error');
+    }
+
+    document.getElementById('btn-add-playlist').addEventListener('click', () => {
+      document.getElementById('playlist-uri-input').value = '';
+      document.getElementById('add-playlist-form-error').classList.add('hidden');
+      showAddPopup('form');
+    });
+
+    document.getElementById('btn-cancel-playlist').addEventListener('click', () => {
+      showAddPopup(null);
+    });
+
+    document.getElementById('btn-submit-playlist').addEventListener('click', async () => {
+      const uri = document.getElementById('playlist-uri-input').value.trim();
+      if (!uri) return;
+      const errEl = document.getElementById('add-playlist-form-error');
+      errEl.classList.add('hidden');
+      try {
+        const res = await fetch('/api/playlists/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ playlist_uri: uri }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          errEl.textContent = res.status === 422
+            ? 'Not a valid playlist URI or URL'
+            : (data.detail || `Error ${res.status}`);
+          errEl.classList.remove('hidden');
+          return;
+        }
+        showAddPopup('progress');
+        startEtlPolling();
+      } catch (e) {
+        errEl.textContent = 'Network error. Please try again.';
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    function startEtlPolling() {
+      if (etlPollInterval) clearInterval(etlPollInterval);
+      etlPollInterval = setInterval(async () => {
+        try {
+          const res = await fetch('/api/etl/status');
+          const data = await res.json();
+          document.getElementById('etl-tracks-text').textContent =
+            data.tracks_upserted > 0 ? `${data.tracks_upserted} tracks processed…` : '';
+          if (data.status === 'done') {
+            clearInterval(etlPollInterval);
+            showAddPopup(null);
+            const noSongs = data.tracks_upserted === 0;
+            const color = noSongs ? '#f0a500' : '#1db954';
+            document.getElementById('import-result-icon').textContent = noSongs ? '⚠️' : '✓';
+            document.getElementById('import-result-icon').style.color = color;
+            document.getElementById('import-success-title').textContent = noSongs
+              ? 'No new songs added'
+              : 'Playlist imported!';
+            document.getElementById('import-success-title').style.color = color;
+            document.getElementById('etl-success-text').textContent = noSongs
+              ? 'No new songs were added since playlist already exists or its songs were already added'
+              : `${data.tracks_upserted} tracks added to catalog.`;
+            document.getElementById('import-success-overlay').classList.remove('hidden');
+          } else if (data.status === 'error') {
+            clearInterval(etlPollInterval);
+            document.getElementById('etl-error-text').textContent =
+              `Import failed: ${data.error || 'Unknown error'}`;
+            showAddPopup('error');
+          }
+        } catch (_) { /* network blip — keep polling */ }
+      }, 2000);
+    }
+
+    document.getElementById('btn-refresh-catalog').addEventListener('click', () => {
+      document.getElementById('import-success-overlay').classList.add('hidden');
+      init();
+    });
+
+    document.getElementById('btn-retry-import').addEventListener('click', () => {
+      showAddPopup('form');
+    });
   </script>
 </body>
 </html>

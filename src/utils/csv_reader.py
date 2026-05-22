@@ -46,3 +46,35 @@ def read_playlist_ids(csv_path: Path) -> list[str]:
         KeyError: If the CSV has no `playlist_id` column.
     """
     return read_column(csv_path, "playlist_id")
+
+
+def append_playlist_id(csv_path: Path, playlist_id: str) -> bool:
+    """Append a playlist ID to the CSV, creating the file and header if absent.
+
+    Args:
+        csv_path: Path to the CSV file (created if it does not exist).
+        playlist_id: Bare Spotify playlist ID to append.
+
+    Returns:
+        True if the ID was appended, False if it was already present.
+    """
+    if csv_path.exists():
+        if playlist_id in read_playlist_ids(csv_path):
+            return False
+    else:
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        with csv_path.open("w", newline="", encoding="utf-8") as fh:
+            csv.DictWriter(fh, fieldnames=["playlist_id"]).writeheader()
+    # Ensure the file ends with a newline before appending so the new row
+    # is not concatenated to the last existing row (hand-edited files often
+    # lack a trailing newline).
+    with csv_path.open("rb+") as fh:
+        fh.seek(0, 2)
+        if fh.tell() > 0:
+            fh.seek(-1, 2)
+            if fh.read(1) not in (b"\n", b"\r"):
+                fh.write(b"\n")
+    with csv_path.open("a", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["playlist_id"])
+        writer.writerow({"playlist_id": playlist_id})
+    return True

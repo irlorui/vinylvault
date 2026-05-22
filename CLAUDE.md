@@ -106,6 +106,7 @@ docs/
 | `POST` | `/api/etl/run` | Trigger ETL for playlist URIs; 202 Accepted, 409 if already running |
 | `GET`  | `/api/etl/status` | Poll ETL pipeline status (`ETLStatusResponse`) |
 | `POST` | `/api/playlists/activate` | Load a DB playlist into the active game pool |
+| `POST` | `/api/playlists/import` | Validate URI, append to `data/playlists.csv`, trigger ETL; 202 Accepted (`ETLStatusResponse`), 409 if already running |
 | `GET`  | `/api/analytics/songs` | Paginated/filtered track list from DuckDB |
 | `GET`  | `/api/analytics/stats` | Year + genre distributions, total count |
 | `GET`  | `/api/analytics/playlists` | All playlists stored in DuckDB |

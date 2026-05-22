@@ -57,3 +57,9 @@ class ActivatePlaylistResponse(BaseModel):
 
     tracks_added: int
     total_active_tracks: int
+
+
+class ImportPlaylistRequest(BaseModel):
+    """Request body for POST /api/playlists/import."""
+
+    playlist_uri: str
