@@ -89,7 +89,12 @@ docs/              # documentation
 
 Full reference in [ETL documentation](docs/etl.md):
 
-Tracks are loaded from Spotify into DuckDB via the ETL pipeline. Run `make etl` (or `POST /api/etl/run`) before starting the game. Subsequent runs skip playlists with no new tracks.
+Tracks are loaded from Spotify into DuckDB via the ETL pipeline. Run `make etl` (or `POST /api/etl/run`) to add songs to the catalog before starting the game. Subsequent runs skip playlists with no new tracks.
+
+VinylVault also accepts the full URL or the Spotify URI (`spotify:playlist:AAAABBBCCC12345`) as ETL input when adding new playlist to the song catalog via the app.
+
+> **Avoid compilation albums.** Compilations use the compilation's release year rather than each song's original release year, which makes the game unfair.
+
 
 ### API endpoints
 

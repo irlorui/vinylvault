@@ -7,23 +7,6 @@ Just listen and guess where each track belongs in history!
 
 ---
 
-## ⚠️ Playlist warning
-
-VinylVault uses each track's **album release year**, not the song's original release year. Tracks from **compilation albums** (greatest hits, soundtracks, etc.) will show the compilation's release year, which can be decades off from when the song was first recorded — making the game unfair.
-
-The example below shows incorrect years caused by this:
-
-![Compilation and versions song showing wrong Year](images/compilation_and_versions.png)
-
-| Track | Problem | Fix |
-|-------|---------|-----|
-| Elvis Presley — *Suspicious Minds* | Sourced from a compilation | Add the original album version to the playlist instead |
-| Beethoven — classical works | No original release year exists | No fix available — avoid Classical Music playlists |
-
-> ⚠️ **Avoid compilation albums in your playlist.** Remastered editions are fine — they usually retain the original album year.
-
----
-
 ## ⚙️ Configuration
 
 Before starting, click **CONFIG** to customise the game:
@@ -50,6 +33,29 @@ Click **CATALOG** button in the main page to access a dasboard that dispalys inf
 
 ![Analytics dasboard](images/analytics_dashboard.png)
 
+### ➕ Add new playlists
+
+The button **+ Add Playlist** opens a dialog where you can paste a Spotify playlist URL, URI, or bare ID to import it into the catalog. A progress bar tracks the import; once done, click **Refresh Catalog** to see the updated song count. The playlist is automatically saved to `data/playlists.csv` for future runs.
+
+![Imported playlist popup window](images/imported_playlist_popup.png)
+
+
+> ⚠️ When adding playlists, **avoid compilation albums**.
+
+VinylVault uses each track's **album release year**, not the song's original release year. Tracks from **compilation albums** (greatest hits, soundtracks, etc.) will show the compilation's release year, which can be decades off from when the song was first recorded — making the game unfair.
+
+The example below shows incorrect years caused by this:
+
+![Compilation and versions song showing wrong Year](images/compilation_and_versions.png)
+
+| Track | Problem | Fix |
+|-------|---------|-----|
+| Elvis Presley — *Suspicious Minds* | Sourced from a compilation | Add the original album version to the playlist instead |
+| Beethoven — classical works | No original release year exists | No fix available — avoid Classical Music playlists |
+
+> ⚠️ **Avoid compilation albums in your playlist.** Remastered editions are fine — they usually retain the original album year.
+
+---
 
 ### Filters
 
@@ -59,8 +65,7 @@ Click **CATALOG** button in the main page to access a dasboard that dispalys inf
 | **Genres** | Multi-select dropdown with a track count badge per genre — select any combination |
 | **Year Range** | Numeric From / To fields — pre-filled with the earliest and latest years in your library |
 
-### Buttons
-
+After applying the filters you can use the buttons:
 - **Apply** — refreshes the metrics and charts for your current filter without leaving the page.
 - **▶ Play** — sends the active filter to the game and takes you back to the main screen, where the game will only draw songs that match your selection. If all playlists or all genres are selected, that dimension is treated as "no filter" (the full library is used).
 
@@ -70,7 +75,7 @@ Click **CATALOG** button in the main page to access a dasboard that dispalys inf
 
 ## 🚀 Starting a game
 
-Hit **START** and each player gets their own random reference year (anywhere from 1960 to today).
+On main page, hit **START** and each player gets their own random reference year (anywhere from 1960 to today).
 That year becomes their **anchor card** — the first card on their timeline, and their first point.
 
 Players take turns in the order they were named in CONFIG. The current player is highlighted in the topbar.

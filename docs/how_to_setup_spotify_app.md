@@ -64,6 +64,10 @@ https://open.spotify.com/playlist/AAAABBBCCC12345?si=...
 
 The **Playlist ID** is the segment between `/playlist/` and `?` — in this example: `AAAABBBCCC12345`.
 
+VinylVault also accepts the full URL or the Spotify URI (`spotify:playlist:AAAABBBCCC12345`) — you can paste any of these formats into the app.
+
+> **Avoid compilation albums.** Compilations use the compilation's release year rather than each song's original release year, which makes the game unfair.
+
 ---
 
 ## 6. Fill in your `.env` file
@@ -83,3 +87,11 @@ Paste your values according to what was described in previous steps.
 The first time you run `make run`, Spotify will open a browser tab asking you to authorise the app. Log in and allow access — the token is cached at `.config/.cache` so you won't be asked again.
 
 > **Playback requires Spotify Premium** and an active device (desktop app, phone, etc.) open and logged in.
+
+---
+
+## 8. Add more playlists via the Song Catalog
+
+After the initial setup you can import additional playlists at any time without restarting the server.
+
+To know more about this visit [How to Play](docs/how_to_play_vinylvault.md).
