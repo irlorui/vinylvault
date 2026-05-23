@@ -12,11 +12,14 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from src.analytics.queries import (
+    delete_playlist,
+    delete_track,
     get_db_playlists,
     get_filtered_track_uris,
     get_playlist_tracks_for_game,
 )
 from src.analytics.routes import router as analytics_router
+from src.backend.config import get_settings
 from src.backend.models import (
     DeviceResponse,
     GameFilterRequest,
@@ -215,6 +218,60 @@ async def get_playlists(request: Request) -> list[PlaylistInfo]:
     return request.app.state.playlists
 
 
+@app.delete("/api/songs/{track_uri:path}", status_code=204)
+async def delete_song(track_uri: str, request: Request) -> None:
+    """Delete a track from DuckDB and remove it from all in-memory caches.
+
+    The track is identified by its Spotify URI (e.g. ``spotify:track:xxx``),
+    which is stored as ``track_uri`` in ``raw.tracks`` and used as ``id``
+    in the game track dicts on ``app.state``.
+
+    Returns 204 on success, 404 if the track does not exist.
+    """
+    db = get_db_client()
+    found = await run_in_threadpool(delete_track, db, track_uri)
+    if not found:
+        raise HTTPException(status_code=404, detail="Track not found.")
+    request.app.state.tracks = [
+        t for t in request.app.state.tracks if t["id"] != track_uri
+    ]
+    for pid in request.app.state.tracks_by_playlist:
+        request.app.state.tracks_by_playlist[pid] = [
+            t for t in request.app.state.tracks_by_playlist[pid] if t["id"] != track_uri
+        ]
+    request.app.state.played_ids.discard(track_uri)
+
+
+@app.delete("/api/playlists/{playlist_uri:path}", status_code=204)
+async def delete_playlist_route(playlist_uri: str, request: Request) -> None:
+    """Delete a playlist from DuckDB and remove it from all in-memory caches.
+
+    The playlist is identified by its Spotify URI (e.g.
+    ``spotify:playlist:xxx``), stored as ``playlist_uri`` in
+    ``raw.playlists``. Tracks shared with other playlists are preserved.
+    ``app.state.tracks`` is rebuilt from the remaining playlists.
+
+    Returns 204 on success, 404 if the playlist does not exist.
+    """
+    db = get_db_client()
+    found = await run_in_threadpool(delete_playlist, db, playlist_uri)
+    if not found:
+        raise HTTPException(status_code=404, detail="Playlist not found.")
+    request.app.state.playlists = [
+        p for p in request.app.state.playlists if p.playlist_id != playlist_uri
+    ]
+    request.app.state.tracks_by_playlist.pop(playlist_uri, None)
+    seen: set[str] = set()
+    all_tracks: list[dict] = []
+    for t_list in request.app.state.tracks_by_playlist.values():
+        for t in t_list:
+            if t["id"] not in seen:
+                seen.add(t["id"])
+                all_tracks.append(t)
+    request.app.state.tracks = all_tracks
+    request.app.state.played_ids &= seen
+
+
 @app.get("/api/song", response_model=TrackResponse)
 async def get_song(
     request: Request,
@@ -353,7 +410,9 @@ async def import_playlist(
     except Exception as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     playlist_id = req.playlist_uris[0]
-    await run_in_threadpool(append_playlist_id, Path("data/playlists.csv"), playlist_id)
+    await run_in_threadpool(
+        append_playlist_id, Path(get_settings().playlist_csv_filepath), playlist_id
+    )
     db = get_db_client()
     background_tasks.add_task(run_etl, req.playlist_uris, sp, db, status)
     return ETLStatusResponse(

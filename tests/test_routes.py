@@ -729,3 +729,81 @@ def test_activate_playlist_registers_new_playlist_in_state(client):
     assert len(client.app.state.playlists) == initial_count + 1
     pl_ids = [p.playlist_id for p in client.app.state.playlists]
     assert new_playlist_id in pl_ids
+
+
+# ─── DELETE /api/songs/{track_uri} ───────────────────────────────────────────
+
+
+def test_delete_song_returns_204(client):
+    with patch("src.backend.main.delete_track", return_value=True):
+        res = client.delete("/api/songs/track1")
+    assert res.status_code == 204
+
+
+def test_delete_song_returns_404_when_not_found(client):
+    with patch("src.backend.main.delete_track", return_value=False):
+        res = client.delete("/api/songs/no_such_track")
+    assert res.status_code == 404
+
+
+def test_delete_song_removes_from_state(client):
+    with patch("src.backend.main.delete_track", return_value=True):
+        client.delete("/api/songs/track1")
+    assert not any(t["id"] == "track1" for t in client.app.state.tracks)
+
+
+def test_delete_song_removes_from_tracks_by_playlist(client):
+    with patch("src.backend.main.delete_track", return_value=True):
+        client.delete("/api/songs/track1")
+    for tracks in client.app.state.tracks_by_playlist.values():
+        assert not any(t["id"] == "track1" for t in tracks)
+
+
+def test_delete_song_discards_from_played_ids(client):
+    client.app.state.played_ids = {"track1", "track2"}
+    with patch("src.backend.main.delete_track", return_value=True):
+        client.delete("/api/songs/track1")
+    assert "track1" not in client.app.state.played_ids
+    assert "track2" in client.app.state.played_ids
+
+
+# ─── DELETE /api/playlists/{playlist_uri} ────────────────────────────────────
+
+
+def test_delete_playlist_returns_204(client):
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        res = client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    assert res.status_code == 204
+
+
+def test_delete_playlist_returns_404_when_not_found(client):
+    with patch("src.backend.main.delete_playlist", return_value=False):
+        res = client.delete("/api/playlists/no_such_playlist")
+    assert res.status_code == 404
+
+
+def test_delete_playlist_removes_from_state_playlists(client):
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    pl_ids = [p.playlist_id for p in client.app.state.playlists]
+    assert SAMPLE_PLAYLIST_ID not in pl_ids
+
+
+def test_delete_playlist_removes_key_from_tracks_by_playlist(client):
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    assert SAMPLE_PLAYLIST_ID not in client.app.state.tracks_by_playlist
+
+
+def test_delete_playlist_orphaned_tracks_removed_from_state(client):
+    """Tracks that belonged only to the deleted playlist are removed from app.state.tracks."""  # noqa: E501
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    assert client.app.state.tracks == []
+
+
+def test_delete_playlist_orphaned_played_ids_discarded(client):
+    client.app.state.played_ids = {"track1", "track2"}
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    assert client.app.state.played_ids == set()

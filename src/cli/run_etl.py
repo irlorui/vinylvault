@@ -5,12 +5,13 @@ import logging
 import sys
 from pathlib import Path
 
+from src.backend.config import get_settings
 from src.etl.db import DuckDBClient
 from src.etl.models import ETLRunRequest
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
 
-_DEFAULT_CSV = Path("data/playlists.csv")
+_DEFAULT_CSV = Path(get_settings().playlist_csv_filepath)
 
 
 def main() -> None:
@@ -41,7 +42,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    db = DuckDBClient()
+    db = DuckDBClient(database_path=get_settings().duckdb_filepath)
 
     if args.migrate:
         db.run_migrations()

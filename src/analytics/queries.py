@@ -282,6 +282,64 @@ def get_db_playlists(db: DuckDBClient) -> list[dict]:
         return []
 
 
+def delete_track(db: DuckDBClient, track_uri: str) -> bool:
+    """Delete a track and its junction-table rows from DuckDB.
+
+    Performs child-before-parent deletes: ``raw.tracks_artists`` →
+    ``raw.playlist_tracks`` → ``raw.tracks``. DuckDB does not support
+    ON DELETE CASCADE, so the cascade is handled manually here.
+
+    Args:
+        db: Active DuckDB client.
+        track_uri: Spotify URI of the track (``track_uri`` in ``raw.tracks``).
+
+    Returns:
+        True if the track existed and was deleted; False if not found.
+    """
+    row = db.connection.execute(
+        "SELECT id FROM raw.tracks WHERE track_uri = ?", [track_uri]
+    ).fetchone()
+    if row is None:
+        return False
+    track_id = row[0]
+    db.connection.execute(
+        "DELETE FROM raw.tracks_artists WHERE track_id = ?", [track_id]
+    )
+    db.connection.execute(
+        "DELETE FROM raw.playlist_tracks WHERE track_id = ?", [track_id]
+    )
+    db.connection.execute("DELETE FROM raw.tracks WHERE id = ?", [track_id])
+    return True
+
+
+def delete_playlist(db: DuckDBClient, playlist_uri: str) -> bool:
+    """Delete a playlist and its junction-table rows from DuckDB.
+
+    Performs child-before-parent deletes: ``raw.playlist_tracks`` →
+    ``raw.playlists``. Tracks and artists are intentionally preserved
+    because they may belong to other playlists.
+
+    Args:
+        db: Active DuckDB client.
+        playlist_uri: Spotify URI of the playlist (``playlist_uri`` in
+            ``raw.playlists``).
+
+    Returns:
+        True if the playlist existed and was deleted; False if not found.
+    """
+    row = db.connection.execute(
+        "SELECT id FROM raw.playlists WHERE playlist_uri = ?", [playlist_uri]
+    ).fetchone()
+    if row is None:
+        return False
+    playlist_id = row[0]
+    db.connection.execute(
+        "DELETE FROM raw.playlist_tracks WHERE playlist_id = ?", [playlist_id]
+    )
+    db.connection.execute("DELETE FROM raw.playlists WHERE id = ?", [playlist_id])
+    return True
+
+
 # ─── Helpers ───────────────────────────────────────────────────────────────
 
 

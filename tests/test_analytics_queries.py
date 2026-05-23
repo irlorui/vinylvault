@@ -8,6 +8,8 @@ import pytest
 
 from src.analytics.queries import (
     _build_query_parts,
+    delete_playlist,
+    delete_track,
     get_db_playlists,
     get_filtered_track_uris,
     get_playlist_tracks_for_game,
@@ -410,3 +412,114 @@ def test_get_db_playlists_returns_empty_on_error():
     broken = DuckDBClient(":memory:")
     rows = get_db_playlists(broken)
     assert rows == []
+
+
+# ─── delete_track ────────────────────────────────────────────────────────────
+
+
+def test_delete_track_returns_true_when_found(db):
+    assert delete_track(db, "t1") is True
+
+
+def test_delete_track_returns_false_when_not_found(db):
+    assert delete_track(db, "no_such_track") is False
+
+
+def test_delete_track_removes_row_from_tracks(db):
+    delete_track(db, "t1")
+    row = db.connection.execute(
+        "SELECT id FROM raw.tracks WHERE track_uri = 't1'"
+    ).fetchone()
+    assert row is None
+
+
+def test_delete_track_removes_tracks_artists_rows(db):
+    delete_track(db, "t1")
+    count = db.connection.execute(
+        "SELECT COUNT(*) FROM raw.tracks_artists WHERE track_id = 1"
+    ).fetchone()[0]
+    assert count == 0
+
+
+def test_delete_track_removes_playlist_tracks_rows(db):
+    delete_track(db, "t1")
+    count = db.connection.execute(
+        "SELECT COUNT(*) FROM raw.playlist_tracks WHERE track_id = 1"
+    ).fetchone()[0]
+    assert count == 0
+
+
+def test_delete_track_leaves_other_tracks_intact(db):
+    delete_track(db, "t1")
+    remaining = (
+        db.connection.execute("SELECT track_uri FROM raw.tracks ORDER BY id")
+        .fetchdf()["track_uri"]
+        .tolist()
+    )
+    assert remaining == ["t2", "t3"]
+
+
+def test_delete_track_leaves_artists_intact(db):
+    delete_track(db, "t1")
+    count = db.connection.execute("SELECT COUNT(*) FROM raw.artists").fetchone()[0]
+    assert count == 3
+
+
+def test_delete_track_leaves_other_junction_rows_intact(db):
+    """Deleting t1 must not touch tracks_artists rows for t2 or t3."""
+    delete_track(db, "t1")
+    count = db.connection.execute(
+        "SELECT COUNT(*) FROM raw.tracks_artists WHERE track_id != 1"
+    ).fetchone()[0]
+    assert count == 2
+
+
+# ─── delete_playlist ─────────────────────────────────────────────────────────
+
+
+def test_delete_playlist_returns_true_when_found(db):
+    assert delete_playlist(db, "p1") is True
+
+
+def test_delete_playlist_returns_false_when_not_found(db):
+    assert delete_playlist(db, "no_such_playlist") is False
+
+
+def test_delete_playlist_removes_row_from_playlists(db):
+    delete_playlist(db, "p1")
+    row = db.connection.execute(
+        "SELECT id FROM raw.playlists WHERE playlist_uri = 'p1'"
+    ).fetchone()
+    assert row is None
+
+
+def test_delete_playlist_removes_playlist_tracks_rows(db):
+    delete_playlist(db, "p1")
+    count = db.connection.execute(
+        "SELECT COUNT(*) FROM raw.playlist_tracks WHERE playlist_id = 1"
+    ).fetchone()[0]
+    assert count == 0
+
+
+def test_delete_playlist_leaves_other_playlist_intact(db):
+    delete_playlist(db, "p1")
+    row = db.connection.execute(
+        "SELECT playlist_uri FROM raw.playlists WHERE playlist_uri = 'p2'"
+    ).fetchone()
+    assert row is not None
+
+
+def test_delete_playlist_leaves_tracks_intact(db):
+    """Tracks must not be deleted when their playlist is removed."""
+    delete_playlist(db, "p1")
+    count = db.connection.execute("SELECT COUNT(*) FROM raw.tracks").fetchone()[0]
+    assert count == 3
+
+
+def test_delete_playlist_leaves_other_playlist_tracks_rows_intact(db):
+    """Deleting p1 must not touch playlist_tracks rows that belong to p2."""
+    delete_playlist(db, "p1")
+    count = db.connection.execute(
+        "SELECT COUNT(*) FROM raw.playlist_tracks WHERE playlist_id = 2"
+    ).fetchone()[0]
+    assert count == 1

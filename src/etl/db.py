@@ -7,6 +7,8 @@ from typing import Any, Dict, List, Optional
 import duckdb
 import pandas as pd
 
+from src.backend.config import get_settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -202,7 +204,7 @@ def get_db_client() -> DuckDBClient:
     """Return the shared DuckDBClient, initializing it on first call."""
     global _DB_CLIENT
     if _DB_CLIENT is None:
-        _DB_CLIENT = DuckDBClient()
+        _DB_CLIENT = DuckDBClient(database_path=get_settings().duckdb_filepath)
     return _DB_CLIENT
 
 
