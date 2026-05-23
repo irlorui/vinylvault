@@ -60,7 +60,10 @@ def db_row_to_game_track(row: dict) -> dict:
             {"name": a if isinstance(a, str) else a.get("name", "")}
             for a in artists_data
         ],
-        "album": {"release_date": f"{release_year}-01-01" if release_year else ""},
+        "album": {
+            "release_date": f"{release_year}-01-01" if release_year else "",
+            "name": row.get("album_name", ""),
+        },
     }
 
 

@@ -105,17 +105,14 @@ def run_etl(
         playlist_track_map: dict[str, list[dict]] = {}
 
         for playlist_uri in playlist_ids:
-            playlist_name = get_playlist_name(sp, playlist_uri)
-            logger.info("Processing playlist: %s (%s)", playlist_name, playlist_uri)
-
             # --- skip check ---
             try:
                 row = db.connection.execute(
                     """
-                    SELECT last_track_added_at 
+                    SELECT last_track_added_at
                     FROM metadata.etl_log
                     WHERE playlist_id = ? AND status = 'done'
-                    ORDER BY finished_at DESC 
+                    ORDER BY finished_at DESC
                     LIMIT 1
                     """,
                     [playlist_uri],
@@ -136,6 +133,8 @@ def run_etl(
 
             # --- fetch + upsert ---
             try:
+                playlist_name = get_playlist_name(sp, playlist_uri)
+                logger.info("Processing playlist: %s (%s)", playlist_name, playlist_uri)
                 tracks = fetch_all_tracks_enriched(sp, playlist_uri)
                 logger.info("Fetched %d tracks from %s", len(tracks), playlist_name)
 

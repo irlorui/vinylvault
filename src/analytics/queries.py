@@ -50,7 +50,8 @@ def get_tracks(
 
         items = []
         for row in rows:
-            artists = row.get("artists") or []
+            artists_raw = row.get("artists")
+            artists = list(artists_raw) if artists_raw is not None else []
             items.append(
                 {
                     "track_id": row["track_id"],
@@ -248,7 +249,7 @@ def get_playlist_tracks_for_game(db: DuckDBClient, playlist_uri: str) -> list[di
     """Fetch tracks for a playlist from DuckDB in the game's track dict format."""
     return (
         db.connection.execute(
-            "SELECT t.track_uri AS track_id, t.name, t.release_year, "
+            "SELECT t.track_uri AS track_id, t.name, t.release_year, t.album_name, "
             "list(a.name) FILTER (WHERE a.name IS NOT NULL) AS artists "
             "FROM raw.tracks t "
             "JOIN raw.playlist_tracks pt ON t.id = pt.track_id "
@@ -256,7 +257,7 @@ def get_playlist_tracks_for_game(db: DuckDBClient, playlist_uri: str) -> list[di
             "LEFT JOIN raw.tracks_artists ta ON t.id = ta.track_id "
             "LEFT JOIN raw.artists a ON ta.artist_id = a.id "
             "WHERE p.playlist_uri = ? "
-            "GROUP BY t.track_uri, t.name, t.release_year, pt.position "
+            "GROUP BY t.track_uri, t.name, t.release_year, t.album_name, pt.position "
             "ORDER BY pt.position",
             [playlist_uri],
         )

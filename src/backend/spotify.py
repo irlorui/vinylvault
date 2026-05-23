@@ -89,6 +89,7 @@ def get_random_track(
         track_id=track["id"],
         name=track["name"],
         artist=", ".join(a["name"] for a in track["artists"]),
+        album=track["album"].get("name", ""),
         year=track["album"]["release_date"][:4],
     )
 

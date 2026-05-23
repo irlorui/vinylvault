@@ -9,6 +9,7 @@ class TrackResponse(BaseModel):
     track_id: str
     name: str
     artist: str
+    album: str
     year: str  # Spotify returns "YYYY-MM-DD"; we slice to 4 chars in get_random_track
 
 

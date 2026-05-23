@@ -255,6 +255,7 @@ btnReveal.addEventListener('click', async () => {
       year,
       name: game.currentTrack.name,
       artist: game.currentTrack.artist,
+      album: game.currentTrack.album,
       track_id: game.currentTrack.track_id,
       isReference: false,
       colorIndex: player.colorPool.shift() ?? Math.floor(Math.random() * 10),
@@ -569,6 +570,13 @@ function makeTimelineCard(card) {
     artistEl.className = 'tc-artist';
     artistEl.textContent = card.artist;
     el.appendChild(artistEl);
+
+    if (card.album) {
+      const albumEl = document.createElement('div');
+      albumEl.className = 'tc-album';
+      albumEl.textContent = card.album;
+      el.appendChild(albumEl);
+    }
   }
 
   return el;
