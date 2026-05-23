@@ -163,6 +163,18 @@ SPOTIPY_REDIRECT_URI=http://127.0.0.1:8888/callback
 PLAYLIST_ID=
 ```
 
+## Agent routing
+
+Route all changes and actions to the appropriate specialized agent based on the area of the codebase:
+
+| Area | Agent |
+|------|-------|
+| `src/backend/` or any backend/API/game-state change | `backend-architect` |
+| `src/frontend/` or any HTML/CSS/JS/UI change | `frontend-developer` |
+| `src/etl/`, `src/analytics/`, DuckDB schema, or any ETL/database change | `data-pipeline-engineer` |
+
+Always delegate to the relevant agent rather than implementing these changes inline.
+
 ## Code standards
 
 - **Dependencies:** always `uv add <package>`, never `pip install`.
