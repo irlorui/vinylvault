@@ -38,8 +38,8 @@ src/
     models.py     # Pydantic response models: TrackResponse, ReferenceYearResponse, DeviceResponse,
                   # PlayerState, PlayersResponse, InitPlayersRequest, PlaylistInfo, GameFilterRequest
     score.py      # GameScore (reset/add), GameWildcard (add/use/reset), Player, and GamePlayers classes
-    spotify.py    # spotipy client factory, get_random_track(tracks), get_devices, play_track,
-                  # pause_track, resume_track;
+    spotify.py    # get_spotify_client() factory, fetch_all_tracks_enriched, get_playlist_name,
+                  # get_random_track(tracks), get_devices, play_track, pause_track, resume_track;
                   # _spotify_op context manager wraps playback calls (converts 403 → HTTPException)
     main.py       # FastAPI app: lifespan loads DuckDB first, then hydrates tracks from DB into
                   # app.state; Depends() injection functions; all API routes + static mount;
@@ -62,7 +62,8 @@ src/
     run_etl.py    # CLI entry point (uv run python -m src.cli.run_etl); reads data/playlists.csv
                   # by default; --migrate flag runs DB migrations only; used by make etl / make migrate
   utils/
-    csv_reader.py # read_column / read_playlist_ids: read deduplicated values from CSV files
+    csv_reader.py # read_column / read_playlist_ids: read deduplicated values from CSV files;
+                  # append_playlist_id: append a new ID (no-op if already present)
   frontend/
     index.html / script.js / styles.css   # main game UI, served at "/" by StaticFiles
     analytics.html                         # Song Catalog page with charts and multi-filter support
@@ -107,6 +108,8 @@ docs/
 | `GET`  | `/api/etl/status` | Poll ETL pipeline status (`ETLStatusResponse`) |
 | `POST` | `/api/playlists/activate` | Load a DB playlist into the active game pool |
 | `POST` | `/api/playlists/import` | Validate URI, append to `data/playlists.csv`, trigger ETL; 202 Accepted (`ETLStatusResponse`), 409 if already running |
+| `DELETE` | `/api/songs/{track_uri:path}` | Remove a track from DuckDB and all in-memory caches (204, 404 if not found) |
+| `DELETE` | `/api/playlists/{playlist_uri:path}` | Remove a playlist from DuckDB and all in-memory caches; shared tracks preserved (204, 404 if not found) |
 | `GET`  | `/api/analytics/songs` | Paginated/filtered track list from DuckDB |
 | `GET`  | `/api/analytics/stats` | Year + genre distributions, total count |
 | `GET`  | `/api/analytics/playlists` | All playlists stored in DuckDB |
@@ -161,6 +164,8 @@ SPOTIPY_CLIENT_ID=
 SPOTIPY_CLIENT_SECRET=
 SPOTIPY_REDIRECT_URI=http://127.0.0.1:8888/callback
 PLAYLIST_ID=
+DUCKDB_FILEPATH=data/vinylvault.duckdb   # optional, overrides default path
+PLAYLIST_CSV_FILEPATH=data/playlists.csv  # optional, overrides default path
 ```
 
 ## Agent routing
