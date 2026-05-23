@@ -12,10 +12,13 @@
 <body>
   <main>
     <header id="app-header">
-      <div id="app-logo" role="img" aria-label="VinylVault">
-        <img src="assets/vinyl-mark.svg" alt="" class="logo-mark" aria-hidden="true"><span class="logo-vinyl">VINYL</span><span class="logo-vault">VAULT</span>
+      <div class="header-left">
+        <div id="app-logo" role="img" aria-label="VinylVault">
+          <img src="assets/vinyl-mark.svg" alt="" class="logo-mark" aria-hidden="true"><span class="logo-vinyl">VINYL</span><span class="logo-vault">VAULT</span>
+        </div>
+        <button id="btn-home" class="hidden">HOME</button>
       </div>
-      <button id="btn-home" class="hidden">HOME</button>
+      <img src="assets/Spotify_logo.svg" alt="Spotify" class="spotify-logo-header" height="28">
     </header>
 
     <section id="start-screen" aria-label="Start screen">
@@ -126,9 +129,6 @@
 
     <p id="error-msg" class="error hidden" role="alert" aria-live="assertive"></p>
 
-    <footer style="align-self:flex-start;padding-top:1rem;">
-      <img src="assets/Spotify_logo.svg" alt="Spotify logo" style="height:28px;">
-    </footer>
   </main>
 
   <script src="script.js"></script>

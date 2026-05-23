@@ -66,6 +66,8 @@ main {
 .logo-vinyl { color: var(--color-pink); }
 .logo-vault { color: var(--color-text); }
 
+.spotify-logo-header { width: auto; }
+
 /* ─── Buttons ─────────────────────────────────────────────────────────────── */
 
 button {
