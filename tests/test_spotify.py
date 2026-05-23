@@ -1,6 +1,6 @@
 """Unit tests for spotify.py helper functions."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import spotipy
@@ -12,7 +12,9 @@ from src.backend.spotify import (
     _spotify_op,
     fetch_all_tracks_enriched,
     get_devices,
+    get_playlist_name,
     get_random_track,
+    get_spotify_client,
     pause_track,
     play_track,
     resume_track,
@@ -314,3 +316,67 @@ def test_resume_track_converts_403():
     with pytest.raises(HTTPException) as exc_info:
         resume_track(sp)
     assert exc_info.value.status_code == 403
+
+
+# ─── get_spotify_client ──────────────────────────────────────────────────────
+
+
+def test_get_spotify_client_returns_spotify_instance():
+    """get_spotify_client() returns a spotipy.Spotify configured via SpotifyOAuth."""
+    mock_auth = MagicMock()
+    with (
+        patch("src.backend.spotify.SpotifyOAuth", return_value=mock_auth) as mock_oauth,
+        patch(
+            "src.backend.spotify.spotipy.Spotify", return_value=MagicMock()
+        ) as mock_sp_cls,
+    ):
+        result = get_spotify_client()
+        mock_oauth.assert_called_once()
+        mock_sp_cls.assert_called_once_with(auth_manager=mock_auth)
+        assert result is mock_sp_cls.return_value
+
+
+def test_get_spotify_client_passes_settings_to_oauth():
+    """SpotifyOAuth receives credentials from Settings."""
+    mock_auth = MagicMock()
+    with (
+        patch("src.backend.spotify.SpotifyOAuth", return_value=mock_auth) as mock_oauth,
+        patch("src.backend.spotify.spotipy.Spotify"),
+        patch(
+            "src.backend.spotify.get_settings",
+            return_value=MagicMock(
+                spotipy_client_id="test_id",
+                spotipy_client_secret="test_secret",
+                spotipy_redirect_uri="http://localhost/callback",
+                cache_path=".config/.cache",
+            ),
+        ),
+    ):
+        get_spotify_client()
+        call_kwargs = mock_oauth.call_args.kwargs
+        assert call_kwargs["client_id"] == "test_id"
+        assert call_kwargs["client_secret"] == "test_secret"
+        assert call_kwargs["redirect_uri"] == "http://localhost/callback"
+        assert call_kwargs["cache_path"] == ".config/.cache"
+
+
+# ─── get_playlist_name ───────────────────────────────────────────────────────
+
+
+def test_get_playlist_name_returns_name():
+    """Returns the playlist name from a successful Spotify response."""
+    sp = MagicMock(spec=spotipy.Spotify)
+    sp.playlist.return_value = {"name": "Vinyl Classics"}
+    result = get_playlist_name(sp, "playlist123")
+    assert result == "Vinyl Classics"
+    sp.playlist.assert_called_once_with("playlist123", fields="name")
+
+
+def test_get_playlist_name_raises_404_when_result_is_none():
+    """Raises HTTPException 404 when the Spotify API returns None."""
+    sp = MagicMock(spec=spotipy.Spotify)
+    sp.playlist.return_value = None
+    with pytest.raises(HTTPException) as exc_info:
+        get_playlist_name(sp, "missing_playlist")
+    assert exc_info.value.status_code == 404
+    assert "missing_playlist" in exc_info.value.detail
