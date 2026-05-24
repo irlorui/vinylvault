@@ -66,7 +66,7 @@ src/
                   # append_playlist_id: append a new ID (no-op if already present)
   frontend/
     index.html / script.js / styles.css   # main game UI, served at "/" by StaticFiles
-    analytics.html                         # Song Catalog page with charts and multi-filter support
+    catalog.html                           # Song Catalog page with charts and multi-filter support
     assets/vinyl-mark.svg                  # shared SVG asset
 data/
   vinylvault.duckdb  # DuckDB database (created on first run, gitignored)
