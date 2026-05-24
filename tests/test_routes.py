@@ -1,13 +1,23 @@
 """API endpoint tests for all VinylVault routes."""
 
 from datetime import datetime
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 from spotipy.exceptions import SpotifyException
 
 from src.backend.main import app
-from tests.conftest import SAMPLE_PLAYLIST_NAME, SAMPLE_TRACKS
+from tests.conftest import (
+    _SAMPLE_DB_PLAYLISTS,
+    _SAMPLE_DB_ROWS,
+    SAMPLE_PLAYLIST_ID,
+    SAMPLE_PLAYLIST_NAME,
+    SAMPLE_TRACKS,
+)
+
+# ─── Shared valid playlist URI for ETL tests ─────────────────────────────────
+# Must be a valid Spotify playlist ID (10-30 alphanumeric chars).
+_VALID_PLAYLIST_URI = "spotify:playlist:37i9QTkLs1a2bcd3ef4g"
 
 # ─── GET /api/reference-year ─────────────────────────────────────────────────
 
@@ -108,10 +118,14 @@ def test_get_song_track_in_sample_list(client):
 
 
 def test_get_song_404_when_no_tracks(mock_sp):
+    mock_db = MagicMock()
     with (
         patch("src.backend.main.get_spotify_client", return_value=mock_sp),
-        patch("src.backend.main.fetch_all_tracks", return_value=[]),
-        patch("src.backend.main.get_playlist_name", return_value=SAMPLE_PLAYLIST_NAME),
+        patch("src.backend.main.get_db_client", return_value=mock_db),
+        patch("src.backend.main.close_db_client"),
+        patch("src.backend.main.get_db_playlists", return_value=[]),
+        patch("src.backend.main.get_playlist_tracks_for_game", return_value=[]),
+        patch("src.backend.main.db_row_to_game_track", return_value={}),
     ):
         with TestClient(app) as c:
             res = c.get("/api/song")
@@ -136,10 +150,29 @@ def test_get_devices_fields(client):
 
 def test_get_devices_empty(mock_sp):
     mock_sp.devices.return_value = {"devices": []}
+    mock_db = MagicMock()
     with (
         patch("src.backend.main.get_spotify_client", return_value=mock_sp),
-        patch("src.backend.main.fetch_all_tracks", return_value=SAMPLE_TRACKS),
-        patch("src.backend.main.get_playlist_name", return_value=SAMPLE_PLAYLIST_NAME),
+        patch("src.backend.main.get_db_client", return_value=mock_db),
+        patch("src.backend.main.close_db_client"),
+        patch("src.backend.main.get_db_playlists", return_value=_SAMPLE_DB_PLAYLISTS),
+        patch(
+            "src.backend.main.get_playlist_tracks_for_game",
+            return_value=_SAMPLE_DB_ROWS,
+        ),
+        patch(
+            "src.backend.main.db_row_to_game_track",
+            side_effect=lambda row: {
+                "id": row["track_id"],
+                "name": row["name"],
+                "artists": [{"name": a} for a in (row.get("artists") or [])],
+                "album": {
+                    "release_date": f"{row['release_year']}-01-01"
+                    if row.get("release_year")
+                    else ""
+                },
+            },
+        ),
     ):
         with TestClient(app) as c:
             res = c.get("/api/devices")
@@ -255,17 +288,25 @@ def test_wildcard_use_409_detail_message(client):
     assert res.json()["detail"] == "No wildcards available."
 
 
-# ─── GET /api/song (exclude) ─────────────────────────────────────────────────
+# ─── GET /api/song (played_ids exclusion) ────────────────────────────────────
 
 
-def test_get_song_exclude_filters_track(client):
-    res = client.get("/api/song?exclude=track1")
-    assert res.status_code == 200
-    assert res.json()["track_id"] == "track2"
+def test_get_song_played_ids_excludes_already_served_tracks(client):
+    # First call returns a track and records it in played_ids.
+    first = client.get("/api/song").json()["track_id"]
+    # Second call must return the other track (only 2 in SAMPLE_TRACKS).
+    second = client.get("/api/song").json()["track_id"]
+    assert first != second
+    track_ids = {t["id"] for t in SAMPLE_TRACKS}
+    assert first in track_ids
+    assert second in track_ids
 
 
-def test_get_song_exclude_all_tracks_returns_404(client):
-    res = client.get("/api/song?exclude=track1,track2")
+def test_get_song_returns_404_when_all_tracks_played(client):
+    # Drain both tracks by fetching until the pool is exhausted.
+    client.get("/api/song")
+    client.get("/api/song")
+    res = client.get("/api/song")
     assert res.status_code == 404
 
 
@@ -343,6 +384,38 @@ def test_get_song_with_unknown_playlist_returns_404(client):
     assert res.status_code == 404
 
 
+# ─── GET /api/reference-year (per-request year computation) ─────────────────
+
+
+def test_reference_year_is_computed_per_request(client):
+    """Year must be between 1960 and now — not a frozen module-load value."""
+    current_year = datetime.now().year
+    years = {client.get("/api/reference-year").json()["year"] for _ in range(10)}
+    assert all(1960 <= y <= current_year for y in years)
+
+
+# ─── GET /api/song (playlist filter detail) ──────────────────────────────────
+
+
+def test_get_song_playlist_filter_returns_track_from_that_playlist(client):
+    """Tracks returned when filtering by the sample playlist ID must come
+    from SAMPLE_TRACKS, not from an empty set."""
+    res = client.get(f"/api/song?playlists={SAMPLE_PLAYLIST_ID}")
+    assert res.status_code == 200
+    assert res.json()["track_id"] in {t["id"] for t in SAMPLE_TRACKS}
+
+
+# ─── POST /api/play/{track_id} (unknown track) ───────────────────────────────
+
+
+def test_play_unknown_track_returns_404(client):
+    """Requesting playback for a track ID not in the active pool must 404."""
+    client.put("/api/device/dev1")
+    res = client.post("/api/play/not_in_any_playlist")
+    assert res.status_code == 404
+    assert "Track" in res.json()["detail"]
+
+
 # ─── _players_response helper ────────────────────────────────────────────────
 
 
@@ -359,3 +432,378 @@ def test_players_response_helper_shape():
     assert result.players[0].score == 1
     assert result.players[0].wildcards == 0
     assert result.players[1].name == "Bob"
+
+
+# ─── POST /api/game/filter ───────────────────────────────────────────────────
+
+
+def test_game_filter_empty_body_clears_filter(client):
+    """Empty filter body sets filtered_track_ids to None (no filter)."""
+    res = client.post("/api/game/filter", json={})
+    assert res.status_code == 204
+    assert client.app.state.filtered_track_ids is None
+
+
+def test_game_filter_with_genres_sets_filtered_ids(client):
+    """Non-empty filter body calls get_filtered_track_uris and stores the result."""
+    track_ids = ["track1", "track2"]
+    with patch(
+        "src.backend.main.get_filtered_track_uris", return_value=track_ids
+    ) as mock_filter:
+        res = client.post(
+            "/api/game/filter",
+            json={
+                "genres": ["rock"],
+                "year_from": None,
+                "year_to": None,
+                "playlist_ids": [],
+            },
+        )
+    assert res.status_code == 204
+    mock_filter.assert_called_once()
+    assert client.app.state.filtered_track_ids == {"track1", "track2"}
+
+
+def test_game_filter_with_year_range_sets_filtered_ids(client):
+    """Year-range filter stores the result set from get_filtered_track_uris."""
+    with patch("src.backend.main.get_filtered_track_uris", return_value=["track1"]):
+        res = client.post(
+            "/api/game/filter",
+            json={"genres": [], "year_from": 1970, "year_to": 1980, "playlist_ids": []},
+        )
+    assert res.status_code == 204
+    assert client.app.state.filtered_track_ids == {"track1"}
+
+
+# ─── GET /api/song (filtered_track_ids active) ───────────────────────────────
+
+
+def test_get_song_respects_filtered_track_ids(client):
+    """When filtered_track_ids is set, only those tracks are returned."""
+    # Allow only track1
+    client.app.state.filtered_track_ids = {"track1"}
+    res = client.get("/api/song")
+    assert res.status_code == 200
+    assert res.json()["track_id"] == "track1"
+
+
+def test_get_song_filtered_track_ids_empty_set_returns_404(client):
+    """An active filter that matches zero tracks returns 404."""
+    client.app.state.filtered_track_ids = set()
+    res = client.get("/api/song")
+    assert res.status_code == 404
+
+
+# ─── POST /api/etl/run ───────────────────────────────────────────────────────
+
+
+def test_etl_run_returns_202(client):
+    """POST /api/etl/run with a valid playlist URI returns 202 Accepted."""
+    with patch("src.backend.main.run_etl"):
+        res = client.post(
+            "/api/etl/run",
+            json={"playlist_uris": [_VALID_PLAYLIST_URI]},
+        )
+    assert res.status_code == 202
+    data = res.json()
+    assert data["status"] == "running"
+    assert data["tracks_upserted"] == 0
+
+
+def test_etl_run_returns_409_when_already_running(client):
+    """POST /api/etl/run while status is 'running' returns 409."""
+    client.app.state.etl_status["status"] = "running"
+    res = client.post(
+        "/api/etl/run",
+        json={"playlist_uris": [_VALID_PLAYLIST_URI]},
+    )
+    assert res.status_code == 409
+    assert "already in progress" in res.json()["detail"]
+    # Restore for other tests
+    client.app.state.etl_status["status"] = "idle"
+
+
+# ─── GET /api/etl/status ─────────────────────────────────────────────────────
+
+
+def test_etl_status_returns_current_state(client):
+    """GET /api/etl/status reflects the current etl_status dict."""
+    client.app.state.etl_status = {
+        "status": "done",
+        "playlists_processed": 3,
+        "tracks_upserted": 120,
+        "error": None,
+        "started_at": None,
+        "finished_at": None,
+    }
+    res = client.get("/api/etl/status")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "done"
+    assert data["playlists_processed"] == 3
+    assert data["tracks_upserted"] == 120
+
+
+def test_etl_status_idle_on_startup(client):
+    """Fresh client has etl_status set to 'idle'."""
+    # Re-set to known state before checking
+    client.app.state.etl_status = {
+        "status": "idle",
+        "playlists_processed": 0,
+        "tracks_upserted": 0,
+        "error": None,
+        "started_at": None,
+        "finished_at": None,
+    }
+    res = client.get("/api/etl/status")
+    assert res.status_code == 200
+    assert res.json()["status"] == "idle"
+
+
+# ─── POST /api/playlists/import ──────────────────────────────────────────────
+
+
+def test_import_playlist_returns_202(client):
+    """POST /api/playlists/import with a valid URI returns 202."""
+    with (
+        patch("src.backend.main.append_playlist_id"),
+        patch("src.backend.main.run_etl"),
+    ):
+        res = client.post(
+            "/api/playlists/import",
+            json={"playlist_uri": _VALID_PLAYLIST_URI},
+        )
+    assert res.status_code == 202
+    assert res.json()["status"] == "running"
+
+
+def test_import_playlist_returns_409_when_already_running(client):
+    """POST /api/playlists/import while ETL is running returns 409."""
+    client.app.state.etl_status["status"] = "running"
+    res = client.post(
+        "/api/playlists/import",
+        json={"playlist_uri": _VALID_PLAYLIST_URI},
+    )
+    assert res.status_code == 409
+    # Restore
+    client.app.state.etl_status["status"] = "idle"
+
+
+def test_import_playlist_returns_422_for_invalid_uri(client):
+    """POST /api/playlists/import with a bad URI returns 422."""
+    res = client.post(
+        "/api/playlists/import",
+        json={"playlist_uri": "not-a-valid-uri"},
+    )
+    assert res.status_code == 422
+
+
+def test_import_playlist_appends_to_csv(client):
+    """POST /api/playlists/import calls append_playlist_id with the extracted ID."""
+    with (
+        patch("src.backend.main.append_playlist_id") as mock_append,
+        patch("src.backend.main.run_etl"),
+    ):
+        client.post(
+            "/api/playlists/import",
+            json={"playlist_uri": _VALID_PLAYLIST_URI},
+        )
+    mock_append.assert_called_once()
+
+
+# ─── POST /api/playlists/activate ────────────────────────────────────────────
+
+
+def test_activate_playlist_returns_404_when_not_in_db(client):
+    """Activating a playlist ID not in DuckDB returns 404."""
+    with patch(
+        "src.backend.main.get_db_playlists",
+        return_value=[],
+    ):
+        res = client.post(
+            "/api/playlists/activate",
+            json={"playlist_id": "nonexistent_playlist"},
+        )
+    assert res.status_code == 404
+    assert "not found" in res.json()["detail"].lower()
+
+
+def test_activate_playlist_adds_new_tracks(client):
+    """Activating a playlist merges new tracks into app.state.tracks."""
+    new_playlist_id = "new_playlist_xyz"
+    new_db_playlists = [
+        {
+            "playlist_id": new_playlist_id,
+            "name": "New Playlist",
+            "etl_run_at": "2024-01-01",
+        },
+    ]
+    new_db_rows = [
+        {
+            "track_id": "track99",
+            "name": "New Song",
+            "artists": ["New Artist"],
+            "release_year": 2000,
+        },
+    ]
+
+    def db_row_to_track(row):
+        return {
+            "id": row["track_id"],
+            "name": row["name"],
+            "artists": [{"name": a} for a in (row.get("artists") or [])],
+            "album": {"release_date": f"{row['release_year']}-01-01"},
+        }
+
+    initial_track_count = len(client.app.state.tracks)
+
+    with (
+        patch("src.backend.main.get_db_playlists", return_value=new_db_playlists),
+        patch(
+            "src.backend.main.get_playlist_tracks_for_game", return_value=new_db_rows
+        ),
+        patch("src.backend.main.db_row_to_game_track", side_effect=db_row_to_track),
+    ):
+        res = client.post(
+            "/api/playlists/activate",
+            json={"playlist_id": new_playlist_id},
+        )
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["tracks_added"] == 1
+    assert data["total_active_tracks"] == initial_track_count + 1
+
+
+def test_activate_playlist_deduplicates_existing_tracks(client):
+    """Re-activating the sample playlist adds zero new tracks (all already present)."""
+    with (
+        patch("src.backend.main.get_db_playlists", return_value=_SAMPLE_DB_PLAYLISTS),
+        patch(
+            "src.backend.main.get_playlist_tracks_for_game",
+            return_value=_SAMPLE_DB_ROWS,
+        ),
+        patch(
+            "src.backend.main.db_row_to_game_track",
+            side_effect=lambda row: {
+                "id": row["track_id"],
+                "name": row["name"],
+                "artists": [{"name": a} for a in (row.get("artists") or [])],
+                "album": {"release_date": f"{row['release_year']}-01-01"},
+            },
+        ),
+    ):
+        res = client.post(
+            "/api/playlists/activate",
+            json={"playlist_id": SAMPLE_PLAYLIST_ID},
+        )
+
+    assert res.status_code == 200
+    assert res.json()["tracks_added"] == 0
+
+
+def test_activate_playlist_registers_new_playlist_in_state(client):
+    """Activating a new playlist adds it to app.state.playlists."""
+    new_playlist_id = "brand_new_playlist"
+    new_db_playlists = [
+        {
+            "playlist_id": new_playlist_id,
+            "name": "Brand New",
+            "etl_run_at": "2024-01-01",
+        },
+    ]
+
+    initial_count = len(client.app.state.playlists)
+
+    with (
+        patch("src.backend.main.get_db_playlists", return_value=new_db_playlists),
+        patch("src.backend.main.get_playlist_tracks_for_game", return_value=[]),
+        patch("src.backend.main.db_row_to_game_track", side_effect=lambda row: row),
+    ):
+        res = client.post(
+            "/api/playlists/activate",
+            json={"playlist_id": new_playlist_id},
+        )
+
+    assert res.status_code == 200
+    assert len(client.app.state.playlists) == initial_count + 1
+    pl_ids = [p.playlist_id for p in client.app.state.playlists]
+    assert new_playlist_id in pl_ids
+
+
+# ─── DELETE /api/songs/{track_uri} ───────────────────────────────────────────
+
+
+def test_delete_song_returns_204(client):
+    with patch("src.backend.main.delete_track", return_value=True):
+        res = client.delete("/api/songs/track1")
+    assert res.status_code == 204
+
+
+def test_delete_song_returns_404_when_not_found(client):
+    with patch("src.backend.main.delete_track", return_value=False):
+        res = client.delete("/api/songs/no_such_track")
+    assert res.status_code == 404
+
+
+def test_delete_song_removes_from_state(client):
+    with patch("src.backend.main.delete_track", return_value=True):
+        client.delete("/api/songs/track1")
+    assert not any(t["id"] == "track1" for t in client.app.state.tracks)
+
+
+def test_delete_song_removes_from_tracks_by_playlist(client):
+    with patch("src.backend.main.delete_track", return_value=True):
+        client.delete("/api/songs/track1")
+    for tracks in client.app.state.tracks_by_playlist.values():
+        assert not any(t["id"] == "track1" for t in tracks)
+
+
+def test_delete_song_discards_from_played_ids(client):
+    client.app.state.played_ids = {"track1", "track2"}
+    with patch("src.backend.main.delete_track", return_value=True):
+        client.delete("/api/songs/track1")
+    assert "track1" not in client.app.state.played_ids
+    assert "track2" in client.app.state.played_ids
+
+
+# ─── DELETE /api/playlists/{playlist_uri} ────────────────────────────────────
+
+
+def test_delete_playlist_returns_204(client):
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        res = client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    assert res.status_code == 204
+
+
+def test_delete_playlist_returns_404_when_not_found(client):
+    with patch("src.backend.main.delete_playlist", return_value=False):
+        res = client.delete("/api/playlists/no_such_playlist")
+    assert res.status_code == 404
+
+
+def test_delete_playlist_removes_from_state_playlists(client):
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    pl_ids = [p.playlist_id for p in client.app.state.playlists]
+    assert SAMPLE_PLAYLIST_ID not in pl_ids
+
+
+def test_delete_playlist_removes_key_from_tracks_by_playlist(client):
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    assert SAMPLE_PLAYLIST_ID not in client.app.state.tracks_by_playlist
+
+
+def test_delete_playlist_orphaned_tracks_removed_from_state(client):
+    """Tracks that belonged only to the deleted playlist are removed from app.state.tracks."""  # noqa: E501
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    assert client.app.state.tracks == []
+
+
+def test_delete_playlist_orphaned_played_ids_discarded(client):
+    client.app.state.played_ids = {"track1", "track2"}
+    with patch("src.backend.main.delete_playlist", return_value=True):
+        client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
+    assert client.app.state.played_ids == set()

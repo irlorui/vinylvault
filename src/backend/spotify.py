@@ -20,7 +20,7 @@ def _spotify_op():
     try:
         yield
     except SpotifyException as e:
-        if e.http_status == 403:
+        if getattr(e, "http_status", None) == 403:
             raise HTTPException(status_code=403, detail="Spotify Premium required.")
         raise HTTPException(status_code=502, detail="Spotify error.") from e
 
@@ -38,16 +38,24 @@ def get_spotify_client() -> spotipy.Spotify:
     return spotipy.Spotify(auth_manager=auth_manager)
 
 
-def fetch_all_tracks(sp: spotipy.Spotify, playlist_id: str) -> list[dict]:
-    """Fetch every track from a playlist, following pagination."""
+def fetch_all_tracks_enriched(sp: spotipy.Spotify, playlist_id: str) -> list[dict]:
+    """Fetch every track from a playlist with extended metadata for ETL.
+
+    Retrieves album.id, album.name, artists[].id, and added_at for genre
+    enrichment and ETL watermarking.
+    """
     tracks = []
     result = sp.playlist_tracks(
         playlist_id,
-        fields="items(track(id,name,artists,album(release_date))),next",
+        fields="items(added_at,track(id,name,uri,artists(id,name),album(id,name,release_date))),next",
         limit=100,
     )
     while result:
-        tracks.extend(i["track"] for i in result["items"] if i.get("track") is not None)
+        for item in result.get("items", []):
+            track = item.get("track")
+            if track and track.get("id"):
+                track["added_at"] = item.get("added_at")
+                tracks.append(track)
         result = sp.next(result) if result.get("next") else None
     return tracks
 
@@ -80,7 +88,8 @@ def get_random_track(
     return TrackResponse(
         track_id=track["id"],
         name=track["name"],
-        artist=track["artists"][0]["name"],
+        artist=", ".join(a["name"] for a in track["artists"]),
+        album=track["album"].get("name", ""),
         year=track["album"]["release_date"][:4],
     )
 

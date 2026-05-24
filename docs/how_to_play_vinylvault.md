@@ -7,7 +7,40 @@ Just listen and guess where each track belongs in history!
 
 ---
 
-## ⚠️ Playlist warning
+## ⚙️ Configuration
+
+Before starting, click **CONFIG** to customise the game:
+
+| Setting | Description | Default |
+|---------|-------------|---------|
+| **Device** | The Spotify device that will play the music. You can choose between all devices where you are logged in on Spotify and it is open and active. | — |
+| **Points to win** | How many correct placements are needed to win. | 10 |
+| **Players** | Number of players in this game (1–4). Adding players creates a name field for each one. | 1 |
+| **Player names** | Display name for each player, shown in the game header. | Player 1, Player 2, … |
+
+> 💡 You must select a device before START becomes available.
+
+> 💡 If you used **▶ Play** from the Song Catalog, the game will apply that song filter on top of any playlist selection you make in CONFIG.
+
+![VinylVault Config Menu](images/config_options.png)
+
+---
+
+
+## 🗂️ Song Catalog
+
+Click **CATALOG** button in the main page to access a dasboard that dispalys information about the current song catalog. This lets you explore your music library and optionally narrow down which songs are used in your next game.
+
+![Analytics dasboard](images/analytics_dashboard.png)
+
+### ➕ Add new playlists
+
+The button **+ Add Playlist** opens a dialog where you can paste a Spotify playlist URL, URI, or bare ID to import it into the catalog. A progress bar tracks the import; once done, click **Refresh Catalog** to see the updated song count. The playlist is automatically saved to `data/playlists.csv` for future runs.
+
+![Imported playlist popup window](images/imported_playlist_popup.png)
+
+
+> ⚠️ When adding playlists, **avoid compilation albums**.
 
 VinylVault uses each track's **album release year**, not the song's original release year. Tracks from **compilation albums** (greatest hits, soundtracks, etc.) will show the compilation's release year, which can be decades off from when the song was first recorded — making the game unfair.
 
@@ -24,27 +57,25 @@ The example below shows incorrect years caused by this:
 
 ---
 
-## ⚙️ Configuration
+### Filters
 
-Before starting, click **CONFIG** to customise the game:
+| Filter | How it works |
+|--------|-------------|
+| **Playlists** | Multi-select dropdown — choose one or more playlists, or use **All** / **None** shortcuts |
+| **Genres** | Multi-select dropdown with a track count badge per genre — select any combination |
+| **Year Range** | Numeric From / To fields — pre-filled with the earliest and latest years in your library |
 
-| Setting | Description | Default |
-|---------|-------------|---------|
-| **Device** | The Spotify device that will play the music. You can choose between all devices where you are logged in on Spotify and it is open and active. | — |
-| **Playlists** | The playlists defined in `.config/.env` to consider as sources for the game. | All provided in `.config/.env` |
-| **Points to win** | How many correct placements are needed to win. | 10 |
-| **Players** | Number of players in this game (1–4). Adding players creates a name field for each one. | 1 |
-| **Player names** | Display name for each player, shown in the game header. | Player 1, Player 2, … |
+After applying the filters you can use the buttons:
+- **Apply** — refreshes the metrics and charts for your current filter without leaving the page.
+- **▶ Play** — sends the active filter to the game and takes you back to the main screen, where the game will only draw songs that match your selection. If all playlists or all genres are selected, that dimension is treated as "no filter" (the full library is used).
 
-> 💡 You must select a device before START becomes available.
-
-![VinylVault Config Menu](images/config_options.png)
+> 💡 Clicking **▶ Play** with no filters active (everything selected) is equivalent to playing with your full library.
 
 ---
 
 ## 🚀 Starting a game
 
-Hit **START** and each player gets their own random reference year (anywhere from 1960 to today).
+On main page, hit **START** and each player gets their own random reference year (anywhere from 1960 to today).
 That year becomes their **anchor card** — the first card on their timeline, and their first point.
 
 Players take turns in the order they were named in CONFIG. The current player is highlighted in the topbar.

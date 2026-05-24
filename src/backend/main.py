@@ -1,17 +1,28 @@
 """FastAPI application entry point for VinylVault."""
 
+import logging
 import random
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
+from pathlib import Path
 
 import spotipy
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
+from src.analytics.queries import (
+    delete_playlist,
+    delete_track,
+    get_db_playlists,
+    get_filtered_track_uris,
+    get_playlist_tracks_for_game,
+)
+from src.analytics.routes import router as analytics_router
 from src.backend.config import get_settings
 from src.backend.models import (
     DeviceResponse,
+    GameFilterRequest,
     InitPlayersRequest,
     PlayersResponse,
     PlayerState,
@@ -21,33 +32,57 @@ from src.backend.models import (
 )
 from src.backend.score import GamePlayers
 from src.backend.spotify import (
-    fetch_all_tracks,
     get_devices,
-    get_playlist_name,
     get_random_track,
     get_spotify_client,
     pause_track,
     play_track,
     resume_track,
 )
+from src.etl.db import close_db_client, get_db_client
+from src.etl.models import (
+    ActivatePlaylistRequest,
+    ActivatePlaylistResponse,
+    ETLRunRequest,
+    ETLStatusResponse,
+    ImportPlaylistRequest,
+)
+from src.etl.pipeline import run_etl
+from src.etl.transformer import db_row_to_game_track
+from src.utils.csv_reader import append_playlist_id
 
-_CURRENT_YEAR = datetime.now().year
+logger = logging.getLogger(__name__)
+
 _EARLIEST_YEAR = 1960
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize Spotify client, per-playlist tracks, and player state on startup."""
-    settings = get_settings()
+    """Initialize Spotify client, track cache, player state, and DuckDB on startup."""
     app.state.sp = await run_in_threadpool(get_spotify_client)
+
+    db = await run_in_threadpool(get_db_client)
+    app.state.etl_status = {
+        "status": "idle",
+        "playlists_processed": 0,
+        "tracks_upserted": 0,
+        "error": None,
+        "started_at": None,
+        "finished_at": None,
+    }
 
     tracks_by_playlist: dict[str, list] = {}
     playlists: list[PlaylistInfo] = []
-    for pid in settings.playlist_id_list():
-        t = await run_in_threadpool(fetch_all_tracks, app.state.sp, pid)
-        name = await run_in_threadpool(get_playlist_name, app.state.sp, pid)
-        tracks_by_playlist[pid] = t
-        playlists.append(PlaylistInfo(playlist_id=pid, name=name))
+
+    db_playlists = await run_in_threadpool(get_db_playlists, db)
+    if not db_playlists:
+        logger.warning("No playlists found in DB. Run ETL first.")
+    for pl in db_playlists:
+        pid = pl["playlist_id"]
+        raw_rows = await run_in_threadpool(get_playlist_tracks_for_game, db, pid)
+        tracks = [db_row_to_game_track(row) for row in raw_rows]
+        tracks_by_playlist[pid] = tracks
+        playlists.append(PlaylistInfo(playlist_id=pid, name=pl["name"]))
 
     seen: set[str] = set()
     all_tracks: list[dict] = []
@@ -62,16 +97,23 @@ async def lifespan(app: FastAPI):
     app.state.playlists = playlists
     app.state.players = GamePlayers()
     app.state.device_id = None
+    app.state.played_ids = set()
+    app.state.filtered_track_ids = None  # set[str] | None
+
     yield
+
+    await run_in_threadpool(close_db_client)
 
 
 app = FastAPI(title="VinylVault", lifespan=lifespan)
+app.include_router(analytics_router)
 
 
 # ─── Response helpers ──────────────────────────────────────────────────────
 
 
 def _players_response(gp: GamePlayers) -> PlayersResponse:
+    """Build a PlayersResponse from the current GamePlayers state."""
     return PlayersResponse(
         players=[
             PlayerState(name=p.name, score=p.score.value, wildcards=p.wildcards.value)
@@ -109,23 +151,51 @@ def get_device_id(request: Request) -> str | None:
     return request.app.state.device_id
 
 
-# ─── Routes ────────────────────────────────────────────────────────────────
+# ─── Game routes ───────────────────────────────────────────────────────────
 
 
 @app.get("/api/reference-year", response_model=ReferenceYearResponse)
 async def get_reference_year() -> ReferenceYearResponse:
     """Return a random year between 1960 and the current year as the timeline anchor."""
-    return ReferenceYearResponse(year=random.randint(_EARLIEST_YEAR, _CURRENT_YEAR))
+    return ReferenceYearResponse(
+        year=random.randint(_EARLIEST_YEAR, datetime.now(timezone.utc).year)
+    )
 
 
 @app.post("/api/players/init", response_model=PlayersResponse)
 async def init_players(
     body: InitPlayersRequest,
+    request: Request,
     gp: GamePlayers = Depends(get_players),
 ) -> PlayersResponse:
     """Initialise all players and reset scores and wildcards for a new game."""
     gp.init(body.names)
+    request.app.state.played_ids = set()
     return _players_response(gp)
+
+
+@app.post("/api/game/filter", status_code=204)
+async def set_game_filter(body: GameFilterRequest, request: Request) -> None:
+    """Store an analytics-derived track filter for GET /api/song."""
+    no_filter = (
+        not body.genres
+        and body.year_from is None
+        and body.year_to is None
+        and not body.playlist_ids
+    )
+    if no_filter:
+        request.app.state.filtered_track_ids = None
+        return
+    db = get_db_client()
+    uris = await run_in_threadpool(
+        get_filtered_track_uris,
+        db,
+        body.playlist_ids or None,
+        body.genres or None,
+        body.year_from,
+        body.year_to,
+    )
+    request.app.state.filtered_track_ids = set(uris)
 
 
 @app.post("/api/turn/next", response_model=PlayersResponse)
@@ -148,12 +218,68 @@ async def get_playlists(request: Request) -> list[PlaylistInfo]:
     return request.app.state.playlists
 
 
+@app.delete("/api/songs/{track_uri:path}", status_code=204)
+async def delete_song(track_uri: str, request: Request) -> None:
+    """Delete a track from DuckDB and remove it from all in-memory caches.
+
+    The track is identified by its Spotify URI (e.g. ``spotify:track:xxx``),
+    which is stored as ``track_uri`` in ``raw.tracks`` and used as ``id``
+    in the game track dicts on ``app.state``.
+
+    Returns 204 on success, 404 if the track does not exist.
+    """
+    db = get_db_client()
+    found = await run_in_threadpool(delete_track, db, track_uri)
+    if not found:
+        raise HTTPException(status_code=404, detail="Track not found.")
+    request.app.state.tracks = [
+        t for t in request.app.state.tracks if t["id"] != track_uri
+    ]
+    for pid in request.app.state.tracks_by_playlist:
+        request.app.state.tracks_by_playlist[pid] = [
+            t for t in request.app.state.tracks_by_playlist[pid] if t["id"] != track_uri
+        ]
+    request.app.state.played_ids.discard(track_uri)
+
+
+@app.delete("/api/playlists/{playlist_uri:path}", status_code=204)
+async def delete_playlist_route(playlist_uri: str, request: Request) -> None:
+    """Delete a playlist from DuckDB and remove it from all in-memory caches.
+
+    The playlist is identified by its Spotify URI (e.g.
+    ``spotify:playlist:xxx``), stored as ``playlist_uri`` in
+    ``raw.playlists``. Tracks shared with other playlists are preserved.
+    ``app.state.tracks`` is rebuilt from the remaining playlists.
+
+    Returns 204 on success, 404 if the playlist does not exist.
+    """
+    db = get_db_client()
+    found = await run_in_threadpool(delete_playlist, db, playlist_uri)
+    if not found:
+        raise HTTPException(status_code=404, detail="Playlist not found.")
+    request.app.state.playlists = [
+        p for p in request.app.state.playlists if p.playlist_id != playlist_uri
+    ]
+    request.app.state.tracks_by_playlist.pop(playlist_uri, None)
+    seen: set[str] = set()
+    all_tracks: list[dict] = []
+    for t_list in request.app.state.tracks_by_playlist.values():
+        for t in t_list:
+            if t["id"] not in seen:
+                seen.add(t["id"])
+                all_tracks.append(t)
+    request.app.state.tracks = all_tracks
+    request.app.state.played_ids &= seen
+
+
 @app.get("/api/song", response_model=TrackResponse)
 async def get_song(
+    request: Request,
     tracks: list[dict] = Depends(get_tracks),
     tracks_by_playlist: dict[str, list[dict]] = Depends(get_tracks_by_playlist),
-    exclude: str = "",
-    playlists: str = "",
+    playlists: str = Query(
+        default="", description="Comma-separated playlist IDs to draw from"
+    ),  # noqa: E501
 ) -> TrackResponse:
     """Return a random track, optionally filtered to a subset of playlists."""
     if playlists:
@@ -167,8 +293,13 @@ async def get_song(
                     pool.append(t)
     else:
         pool = tracks
-    exclude_ids = set(filter(None, exclude.split(","))) if exclude else None
-    return get_random_track(pool, exclude_ids)
+    filtered_ids = request.app.state.filtered_track_ids
+    if filtered_ids is not None:
+        pool = [t for t in pool if t["id"] in filtered_ids]
+
+    track = get_random_track(pool, request.app.state.played_ids)
+    request.app.state.played_ids.add(track.track_id)
+    return track
 
 
 @app.get("/api/devices", response_model=list[DeviceResponse])
@@ -193,7 +324,7 @@ async def play_song(
     device_id: str | None = Depends(get_device_id),
 ) -> None:
     """Trigger playback of the given track on the pinned Spotify device."""
-    if track_id not in {t["id"] for t in tracks}:
+    if not any(t["id"] == track_id for t in tracks):
         raise HTTPException(status_code=404, detail="Track not in playlist.")
     await run_in_threadpool(play_track, sp, track_id, device_id)
 
@@ -227,4 +358,142 @@ async def use_wildcard(gp: GamePlayers = Depends(get_players)) -> PlayersRespons
     return _players_response(gp)
 
 
-app.mount("/", StaticFiles(directory="src/frontend", html=True), name="frontend")
+# ─── ETL routes ────────────────────────────────────────────────────────────
+
+
+@app.post("/api/etl/run", status_code=202, response_model=ETLStatusResponse)
+async def run_etl_route(
+    body: ETLRunRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    sp: spotipy.Spotify = Depends(get_sp),
+) -> ETLStatusResponse:
+    """Trigger an ETL run for a list of playlist URIs (202 Accepted).
+
+    The pipeline runs in the background; poll GET /api/etl/status for progress.
+    """
+    status = request.app.state.etl_status
+    if status["status"] == "running":
+        raise HTTPException(
+            status_code=409, detail="An ETL run is already in progress."
+        )
+    db = get_db_client()
+    background_tasks.add_task(run_etl, body.playlist_uris, sp, db, status)
+    return ETLStatusResponse(
+        status="running",
+        playlists_processed=0,
+        tracks_upserted=0,
+        error=None,
+        started_at=datetime.now(timezone.utc),
+        finished_at=None,
+    )
+
+
+@app.post("/api/playlists/import", status_code=202, response_model=ETLStatusResponse)
+async def import_playlist(
+    body: ImportPlaylistRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    sp: spotipy.Spotify = Depends(get_sp),
+) -> ETLStatusResponse:
+    """Normalize URI, append to data/playlists.csv, and trigger ETL (202 Accepted).
+
+    The pipeline runs in the background; poll GET /api/etl/status for progress.
+    """
+    status = request.app.state.etl_status
+    if status["status"] == "running":
+        raise HTTPException(
+            status_code=409, detail="An ETL run is already in progress."
+        )
+    try:
+        req = ETLRunRequest(playlist_uris=[body.playlist_uri])
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    playlist_id = req.playlist_uris[0]
+    await run_in_threadpool(
+        append_playlist_id, Path(get_settings().playlist_csv_filepath), playlist_id
+    )
+    db = get_db_client()
+    background_tasks.add_task(run_etl, req.playlist_uris, sp, db, status)
+    return ETLStatusResponse(
+        status="running",
+        playlists_processed=0,
+        tracks_upserted=0,
+        error=None,
+        started_at=datetime.now(timezone.utc),
+        finished_at=None,
+    )
+
+
+@app.get("/api/etl/status", response_model=ETLStatusResponse)
+async def etl_status(request: Request) -> ETLStatusResponse:
+    """Return the current ETL pipeline status."""
+    s = request.app.state.etl_status
+    return ETLStatusResponse(
+        status=s["status"],
+        playlists_processed=s["playlists_processed"],
+        tracks_upserted=s["tracks_upserted"],
+        error=s["error"],
+        started_at=s["started_at"],
+        finished_at=s["finished_at"],
+    )
+
+
+@app.post("/api/playlists/activate", response_model=ActivatePlaylistResponse)
+async def activate_playlist(
+    body: ActivatePlaylistRequest,
+    request: Request,
+) -> ActivatePlaylistResponse:
+    """Load a DB-stored playlist into the active game track pool.
+
+    Merges tracks from DuckDB into app.state.tracks and adds the playlist
+    to app.state.playlists so the frontend CONFIG checkboxes pick it up.
+    """
+    db = get_db_client()
+
+    playlists_in_db = await run_in_threadpool(get_db_playlists, db)
+    if not any(p["playlist_id"] == body.playlist_id for p in playlists_in_db):
+        raise HTTPException(status_code=404, detail="Playlist not found in database.")
+
+    track_rows = await run_in_threadpool(
+        get_playlist_tracks_for_game, db, body.playlist_id
+    )
+    game_tracks = [db_row_to_game_track(row) for row in track_rows]
+
+    request.app.state.tracks_by_playlist[body.playlist_id] = game_tracks
+    existing_ids = {t["id"] for t in request.app.state.tracks}
+    new_tracks = [t for t in game_tracks if t["id"] not in existing_ids]
+    request.app.state.tracks.extend(new_tracks)
+
+    # Also register the playlist in app.state.playlists for game CONFIG panel
+    existing_pl_ids = {p.playlist_id for p in request.app.state.playlists}
+    if body.playlist_id not in existing_pl_ids:
+        pl_name = next(
+            (
+                p["name"]
+                for p in playlists_in_db
+                if p["playlist_id"] == body.playlist_id
+            ),
+            body.playlist_id,
+        )
+        request.app.state.playlists.append(
+            PlaylistInfo(playlist_id=body.playlist_id, name=pl_name)
+        )
+
+    return ActivatePlaylistResponse(
+        tracks_added=len(new_tracks),
+        total_active_tracks=len(request.app.state.tracks),
+    )
+
+
+class NoCacheStaticFiles(StaticFiles):
+    """Custom StaticFiles subclass that adds no-cache headers to all responses."""
+
+    async def get_response(self, path: str, scope):
+        """Override to add Cache-Control: no-cache to all static file responses."""
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+
+app.mount("/", NoCacheStaticFiles(directory="src/frontend", html=True), name="frontend")

@@ -5,6 +5,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [1.3.0] — 2026-05-25
+
+### Added
+- Song Catalog page (`catalog.html`) — multi-filter support by genre, year, and playlist with distribution charts; integrates with the game via `POST /api/game/filter` to restrict the song pool to any analytics-derived subset
+- ETL pipeline: `POST /api/etl/run` (background task, 202 Accepted), `GET /api/etl/status` polling endpoint, `POST /api/playlists/activate` (load a DB playlist into the game pool without restart), `POST /api/playlists/import` (validate URI, append to CSV, trigger ETL)
+- Analytics API router (`/api/analytics/*`): `GET /api/analytics/songs` (paginated and filtered track list), `GET /api/analytics/stats` (year + genre distributions and total count), `GET /api/analytics/playlists`
+- `DELETE /api/songs/{track_uri}` and `DELETE /api/playlists/{playlist_uri}` — remove tracks and playlists from DuckDB and all in-memory caches
+- Game tracks now loaded from DuckDB at startup using a normalized schema — Spotipy is only used for playback; ETL runs populate the catalog once, subsequent game starts read from disk
+- ETL pipeline reads playlist IDs from `data/playlists.csv` by default; skips playlists with no new tracks; adds tqdm progress reporting and ETL log metadata
+- Album name exposed in `TrackResponse`
+- `DUCKDB_FILEPATH` and `PLAYLIST_CSV_FILEPATH` env vars to override default database and CSV paths
+- Separate dev/exe DB environments: `make dev-run`, `make dev-etl`, `make dev-migrate` operate on `data/dev/vinylvault.duckdb` independently of the production database in `data/exe/`
+- CATALOG and START buttons disabled until a Spotify device is selected
+- Auto-advance after wrong reveal for ≤2 players; genre text search in catalog; vinyl logo doubles as a home link across all pages
+- Spotify logo in page header on all pages
+
+### Changed
+- `analytics.html` renamed to `catalog.html`
+- Spotify logo moved to the page header alongside the vinyl logo/home link
+
+### Fixed
+- Genre-less tracks now included in `GET /api/analytics/stats` genre distribution
+- Multi-artist tracks display all contributing artists instead of only the first
+- Stale-page cache issue resolved; home button removed from game UI
+
+---
+
 ## [1.2.1] — 2026-05-11
 
 ### Fixed

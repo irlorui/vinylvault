@@ -13,17 +13,28 @@ from src.backend.models import (
 
 
 def test_track_response_fields():
-    track = TrackResponse(track_id="abc", name="Song", artist="Artist", year="1985")
+    track = TrackResponse(
+        track_id="abc", name="Song", artist="Artist", album="Album", year="1985"
+    )
     assert track.track_id == "abc"
     assert track.name == "Song"
     assert track.artist == "Artist"
+    assert track.album == "Album"
     assert track.year == "1985"
 
 
 def test_track_response_dict():
-    track = TrackResponse(track_id="abc", name="Song", artist="Artist", year="1985")
+    track = TrackResponse(
+        track_id="abc", name="Song", artist="Artist", album="Album", year="1985"
+    )
     d = track.model_dump()
-    assert d == {"track_id": "abc", "name": "Song", "artist": "Artist", "year": "1985"}
+    assert d == {
+        "track_id": "abc",
+        "name": "Song",
+        "artist": "Artist",
+        "album": "Album",
+        "year": "1985",
+    }
 
 
 def test_reference_year_response():
@@ -47,7 +58,7 @@ def test_device_response_inactive():
 def test_track_response_invalid_type():
     with pytest.raises(Exception):
         TrackResponse.model_validate(
-            {"track_id": 123, "name": None, "artist": "A", "year": "2000"}
+            {"track_id": 123, "name": None, "artist": "A", "album": "B", "year": "2000"}
         )
 
 

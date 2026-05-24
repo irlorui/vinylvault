@@ -1,6 +1,6 @@
 """Pydantic response models for the VinylVault API."""
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 class TrackResponse(BaseModel):
@@ -9,6 +9,7 @@ class TrackResponse(BaseModel):
     track_id: str
     name: str
     artist: str
+    album: str
     year: str  # Spotify returns "YYYY-MM-DD"; we slice to 4 chars in get_random_track
 
 
@@ -46,6 +47,15 @@ class PlaylistInfo(BaseModel):
 
     playlist_id: str
     name: str
+
+
+class GameFilterRequest(BaseModel):
+    """Request body for POST /api/game/filter."""
+
+    genres: list[str] = Field(default_factory=list)
+    year_from: int | None = None
+    year_to: int | None = None
+    playlist_ids: list[str] = Field(default_factory=list)
 
 
 class InitPlayersRequest(BaseModel):

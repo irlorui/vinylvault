@@ -11,35 +11,34 @@
 </head>
 <body>
   <main>
-    <div id="app-header">
-      <div id="app-logo">
-        <img src="assets/vinyl-mark.svg" alt="" class="logo-mark"><span class="logo-vinyl">VINYL</span><span class="logo-vault">VAULT</span>
+    <header id="app-header">
+      <div class="header-left">
+        <div id="app-logo" role="img" aria-label="VinylVault" tabindex="0">
+          <img src="assets/vinyl-mark.svg" alt="" class="logo-mark" aria-hidden="true"><span class="logo-vinyl">VINYL</span><span class="logo-vault">VAULT</span>
+        </div>
       </div>
-      <button id="btn-home" class="hidden">HOME</button>
-    </div>
+      <img src="assets/Spotify_logo.svg" alt="Spotify" class="spotify-logo-header" height="28">
+    </header>
 
-    <div id="start-screen">
-      <div class="hero">
+    <section id="start-screen" aria-label="Start screen">
+      <div class="hero" aria-hidden="true">
         <p class="hero-top">CREATE YOUR</p>
-        <p class="hero-bottom">VINYL TIMELINE</p>
+        <p class="hero-bottom">TIMELINE</p>
       </div>
       <p class="hero-subtitle">Listen to tracks from a Spotify playlist and place them on a timeline.</p>
-      <button id="btn-config" title="Setup the game attributes">⚙ CONFIG</button>
+      <button id="btn-config" aria-expanded="false" aria-controls="config-panel"><span aria-hidden="true">⚙</span> CONFIG</button>
       <div id="config-panel" class="hidden">
-        <div class="config-row" title="Select the Spotify device to play music on">
+        <div class="config-row">
           <label class="config-label" for="device-select">DEVICE</label>
           <div id="device-selector">
-            <select id="device-select">
+            <select id="device-select" aria-describedby="device-hint">
               <option value="">Loading devices…</option>
             </select>
-            <button id="btn-refresh-devices" title="Refresh devices" aria-label="Refresh devices">↻</button>
+            <button id="btn-refresh-devices" aria-label="Refresh Spotify devices">↻</button>
           </div>
+          <span id="device-hint" class="sr-only">Select the Spotify device to play music on</span>
         </div>
-        <div class="config-row hidden" id="playlist-config-row" title="Select playlists to draw songs from">
-          <label class="config-label">PLAYLISTS</label>
-          <div id="playlist-checkboxes"></div>
-        </div>
-        <div class="config-row" title="Number of points needed to win the game">
+        <div class="config-row">
           <label class="config-label" for="win-score-select">POINTS TO WIN</label>
           <select id="win-score-select">
             <option value="4">4</option>
@@ -51,7 +50,7 @@
             <option value="10" selected>10</option>
           </select>
         </div>
-        <div class="config-row" title="Number of players in this game">
+        <div class="config-row">
           <label class="config-label" for="player-count-select">PLAYERS</label>
           <select id="player-count-select">
             <option value="1" selected>1</option>
@@ -63,45 +62,50 @@
         <div id="player-names-config">
           <div class="config-row">
             <label class="config-label" for="player-name-1">PLAYER 1</label>
-            <input id="player-name-1" type="text" value="Player 1" maxlength="20" spellcheck="false" aria-label="Player 1 name">
+            <input id="player-name-1" type="text" value="Player 1" maxlength="20" spellcheck="false">
           </div>
         </div>
       </div>
-      <button id="btn-start" disabled>START</button>
-    </div>
+      <span class="btn-device-tip">
+        <button id="btn-catalog" disabled><span aria-hidden="true">🗂</span> CATALOG</button>
+      </span>
+      <span class="btn-device-tip">
+        <button id="btn-start" disabled>START</button>
+      </span>
+    </section>
 
-    <div id="game-screen" class="hidden">
+    <section id="game-screen" class="hidden" aria-label="Game">
       <div id="game-topbar">
-        <div id="players-list" aria-label="Players" aria-live="polite"></div>
+        <div id="players-list" role="list" aria-label="Players"></div>
         <div id="game-topbar-right">
           <div id="score-area">
-            <p class="score-label">SCORE</p>
-            <div id="score-display"></div>
+            <p class="score-label" aria-hidden="true">SCORE</p>
+            <div id="score-display" aria-label="Score" aria-live="polite"></div>
           </div>
           <div id="wildcard-display" class="hidden">
-            <p class="score-label">WILDCARDS</p>
-            <p class="wc-count"><span class="wc-icon">✦</span> <span id="wildcard-count">0</span></p>
+            <p class="score-label" aria-hidden="true">WILDCARDS</p>
+            <p class="wc-count" aria-label="Wildcards" aria-live="polite"><span class="wc-icon" aria-hidden="true">✦</span> <span id="wildcard-count">0</span></p>
           </div>
         </div>
       </div>
 
       <div id="timeline-container">
-        <div id="timeline"></div>
+        <div id="timeline" role="list" aria-label="Song timeline"></div>
       </div>
 
-      <div id="win-screen" class="hidden">
+      <div id="win-screen" class="hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
         <div id="win-card">
-          <img src="assets/vinyl-mark.svg" alt="" class="win-vinyl">
-          <p class="win-eyebrow">CONGRATULATIONS!</p>
+          <img src="assets/vinyl-mark.svg" alt="" class="win-vinyl" aria-hidden="true">
+          <p class="win-eyebrow" aria-hidden="true">CONGRATULATIONS!</p>
           <p class="win-title" id="win-title">YOU WIN!</p>
           <p class="win-stat"><span id="win-score-stat"></span> NAILED</p>
           <button id="btn-play-again">PLAY AGAIN</button>
         </div>
       </div>
 
-      <div id="wrong-popup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="wrong-popup-next">
+      <div id="wrong-popup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="wrong-popup-heading">
         <div id="wrong-popup-card">
-          <p class="wrong-popup-eyebrow">WRONG!</p>
+          <p class="wrong-popup-eyebrow" id="wrong-popup-heading">WRONG!</p>
           <p id="wrong-popup-next"></p>
           <button id="btn-wrong-continue">CONTINUE</button>
         </div>
@@ -109,24 +113,25 @@
 
       <div id="staging-area">
         <div id="song-controls" class="hidden">
-          <button id="btn-play-pause">&#9654; PLAY</button>
+          <button id="btn-play-pause"><span aria-hidden="true">▶</span> PLAY</button>
           <button id="btn-skip" class="hidden" disabled>SKIP</button>
-          <button id="btn-reveal" disabled title="Reveal the song year and check your placement">REVEAL</button>
+          <button id="btn-reveal" disabled>REVEAL</button>
         </div>
-        
-        <div id="current-card" class="hidden" draggable="false">
-          <span class="mystery">?</span>
-          <span class="drag-hint">drag to timeline</span>
+
+        <div id="current-card" class="hidden" draggable="false" aria-label="Mystery card — drag to the timeline">
+          <span class="mystery" aria-hidden="true">?</span>
+          <span class="drag-hint" aria-hidden="true">drag to timeline</span>
         </div>
         <div id="action-buttons">
           <button id="btn-new-song" class="hidden">NEW SONG</button>
           <button id="btn-next-turn" class="hidden">NEXT TURN</button>
-          <button id="btn-add-wildcard" class="hidden" title="Award a wildcard for naming the song title and artist">+1 WILDCARD<span class="wc-icon"> ✦ </span></button>
+          <button id="btn-add-wildcard" class="hidden">+1 WILDCARD<span class="wc-icon" aria-hidden="true"> ✦ </span></button>
         </div>
       </div>
-    </div>
+    </section>
 
     <p id="error-msg" class="error hidden" role="alert" aria-live="assertive"></p>
+
   </main>
 
   <script src="script.js"></script>

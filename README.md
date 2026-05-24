@@ -20,7 +20,7 @@ Full How-to guide is available at [How to Setup a Spotify App](docs/how_to_setup
 
 > **Note:** playback requires Spotify Premium and an active device (desktop app, phone, etc.).
 
-> ⚠️ VinylVault uses each track's album release year, not the song's original release year.  **Avoid playlists that include compilation albums.** For further details on this regard, see [Game Rules](docs/game_rules.md).
+> ⚠️ VinylVault uses each track's album release year, not the song's original release year.  **Avoid playlists that include compilation albums.** For further details on this regard, see [How to Play](docs/how_to_play_vinylvault.md).
 
 ### 2. Install dependencies
 
@@ -45,12 +45,13 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. On first ru
 ## 🎮 How to play
 
 1. Click **CONFIG** - customise the game with the device to use, the target points to win and the player names.
-2. Click **START** — a random reference year is placed on your timeline as the anchor card.
-3. Click **NEW SONG** — a face-down card appears. Listen to the track and drag the card to where you think it belongs in the timeline.
-4. Click **REVEAL** — if your placement is chronologically correct the card stays; if not, it disappears.
-5. Reach the **Points to win** target (default: 10) (including the reference) and you win! 🏆
+2. Click **CATALOG** - customise the song catalog to use filtering by genres, years and playlists.
+3. Click **START** — a random reference year is placed on your timeline as the anchor card.
+4. Click **NEW SONG** — a face-down card appears. Listen to the track and drag the card to where you think it belongs in the timeline.
+5. Click **REVEAL** — if your placement is chronologically correct the card stays; if not, it disappears.
+6. Reach the **Points to win** target (default: 10) (including the reference) and you win! 🏆
 
-Full rules and a game-flow diagram are in [Game Rules](docs/game_rules.md).
+Full rules and a game-flow diagram are in [How to Play](docs/how_to_play_vinylvault.md).
 
 ---
 
@@ -59,33 +60,83 @@ Full rules and a game-flow diagram are in [Game Rules](docs/game_rules.md).
 ```
 src/
   backend/
-    config.py     # loads .config/.env credentials
-    models.py     # Pydantic response models (TrackResponse, PlayerState, PlayersResponse, …)
-    score.py      # GameScore, GameWildcard, Player, and GamePlayers classes
-    spotify.py    # spotipy client, get_random_track, play/pause/resume
-    main.py       # FastAPI app + static file serving
+    config.py      # loads .config/.env credentials
+    models.py      # Pydantic response models (TrackResponse, PlayerState, PlayersResponse, …)
+    score.py       # GameScore, GameWildcard, Player, and GamePlayers classes
+    spotify.py     # spotipy client, get_random_track, play/pause/resume
+    main.py        # FastAPI app + static file serving; loads tracks from DuckDB at startup
+  etl/
+    pipeline.py    # ETL orchestrator: fetch → enrich → transform → upsert
+    db.py          # DuckDBClient wrapper + migrations runner
+    enricher.py    # genre enrichment via batched sp.artists() calls
+    transformer.py # Spotify dicts → DB rows and DB rows → game format
+    models.py      # ETLRunRequest, ETLStatusResponse
+    migrations/    # SQL scripts for raw.* and metadata.* schemas
+  analytics/
+    queries.py     # DuckDB query functions (tracks, stats, playlists)
+    routes.py      # GET /api/analytics/* endpoints
+  cli/
+    run_etl.py     # CLI runner: python -m src.cli.run_etl
   frontend/
-    index.html / script.js / styles.css
-docs/             # documentation on project
+    index.html / script.js / styles.css    # main game UI, served at "/" by StaticFiles
+    catalog.html                           # Song Catalog page with charts and multi-filter support
+    assets/vinyl-mark.svg                  # shared SVG asset
+data/
+  exe/
+    vinylvault.duckdb  # production DuckDB database (gitignored)
+    playlists.csv      # playlist IDs used by make etl / make migrate
+  dev/
+    vinylvault.duckdb  # dev DuckDB database (gitignored)
+    playlists.csv      # playlist IDs used by make dev-etl / make dev-migrate
+docs/              # documentation
 ```
 
-**API endpoints** — full reference in [API documentation](docs/api.md):
+### ETL pipeline
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET`  | `/api/reference-year` | Random anchor year (1960 – now) |
-| `POST` | `/api/players/init` | Initialise 1–4 named players, reset all state |
-| `POST` | `/api/turn/next` | Advance to next player's turn |
-| `POST` | `/api/score/add` | Add 1 point for current player |
-| `GET`  | `/api/song` | Random track; optional `?playlists=` and `?exclude=` filters |
-| `GET`  | `/api/playlists` | List configured playlists (ID + name) |
-| `GET`  | `/api/devices` | List available Spotify devices |
-| `PUT`  | `/api/device/{device_id}` | Pin a device for playback |
-| `POST` | `/api/play/{track_id}` | Start playback on the pinned device |
-| `POST` | `/api/pause` | Pause playback |
-| `POST` | `/api/resume` | Resume playback |
-| `POST` | `/api/wildcard/add` | Award 1 wildcard to current player |
-| `POST` | `/api/wildcard/use` | Spend 1 wildcard → 409 if none |
+Full reference in [ETL documentation](docs/etl.md):
+
+Tracks are loaded from Spotify into DuckDB via the ETL pipeline. Run `make etl` (or `POST /api/etl/run`) to add songs to the catalog before starting the game. Subsequent runs skip playlists with no new tracks.
+
+VinylVault also accepts the full URL or the Spotify URI (`spotify:playlist:AAAABBBCCC12345`) as ETL input when adding new playlist to the song catalog via the app.
+
+> **Avoid compilation albums.** Compilations use the compilation's release year rather than each song's original release year, which makes the game unfair.
+
+
+### API endpoints
+
+Full reference in [API documentation](docs/api.md):
+
+---
+
+## 🧑‍💻 Development environment
+
+VinylVault keeps two separate DuckDB databases so you can experiment without touching the production catalog:
+
+| Environment | DB path | Commands |
+|-------------|---------|---------|
+| **exe** (production) | `data/exe/vinylvault.duckdb` | `make run` · `make etl` · `make migrate` |
+| **dev** | `data/dev/vinylvault.duckdb` | `make dev-run` · `make dev-etl` · `make dev-migrate` |
+
+The `dev-*` targets set `DUCKDB_FILEPATH` and `PLAYLIST_CSV_FILEPATH` inline, which pydantic-settings picks up with higher priority than the `.env` file — no code changes or env file swapping needed.
+
+**Typical dev workflow:**
+
+```bash
+# 1. Populate the dev DB from data/dev/playlists.csv (a smaller/test playlist set)
+make dev-migrate   # create schema in dev DB
+make dev-etl       # fetch and enrich tracks into dev DB
+
+# 2. Run the app against the dev DB
+make dev-run
+```
+
+The exe and dev databases are independent — ETL runs on one never affect the other.
+
+---
+
+## 🤖 AI Disclosure
+
+This project was built with the assistance of AI tools, including [Claude Code](https://claude.ai/code) (Anthropic). AI was used to help write, review, and refactor code throughout development.
 
 ---
 

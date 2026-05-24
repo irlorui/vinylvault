@@ -23,25 +23,20 @@ const api = {
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
     return res.json().catch(() => null);
   },
+  async _put(path) {
+    const res = await fetch(path, { method: 'PUT' });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
+    return res.json().catch(() => null);
+  },
   referenceYear: () => api._get('/api/reference-year'),
   initPlayers:   (names) => api._post('/api/players/init', { names }),
   nextTurn:      () => api._post('/api/turn/next'),
   addScore:      () => api._post('/api/score/add'),
   addWildcard:   () => api._post('/api/wildcard/add'),
   useWildcard:   () => api._post('/api/wildcard/use'),
-  getSong: (extraExclude = []) => {
-    const params = new URLSearchParams();
-    const timelineIds = currentPlayer().timeline.map(c => c.track_id).filter(Boolean);
-    const allExcluded = [...new Set([...timelineIds, ...extraExclude])];
-    if (allExcluded.length) params.set('exclude', allExcluded.join(','));
-    const selected = [...game.selectedPlaylists];
-    if (selected.length) params.set('playlists', selected.join(','));
-    const qs = params.toString();
-    return api._get('/api/song' + (qs ? '?' + qs : ''));
-  },
-  getPlaylists: () => api._get('/api/playlists'),
+  getSong:    () => api._get('/api/song'),
   getDevices: () => api._get('/api/devices'),
-  setDevice:  (id) => fetch(`/api/device/${id}`, { method: 'PUT' }),
+  setDevice:  (id) => api._put(`/api/device/${id}`),
   play:       (trackId) => api._post(`/api/play/${trackId}`),
   pause:      () => api._post('/api/pause'),
   resume:     () => api._post('/api/resume'),
@@ -59,8 +54,6 @@ const game = {
   playState: PLAY.IDLE,
   showAddWildcard: false,
   winScore: parseInt(document.getElementById('win-score-select').value, 10), // read before DOM refs freeze
-  availablePlaylists: [],   // [{playlist_id, name}, ...] loaded from API
-  selectedPlaylists: new Set(), // playlist_ids currently active
 };
 
 /** Returns the player whose turn it currently is. */
@@ -86,8 +79,9 @@ const scoreDisplay    = document.getElementById('score-display');
 const wildcardDisplay = document.getElementById('wildcard-display');
 const wildcardCount   = document.getElementById('wildcard-count');
 const winScreen       = document.getElementById('win-screen');
-const btnReset        = document.getElementById('btn-home');
+const btnReset        = document.getElementById('app-logo');
 const btnStart        = document.getElementById('btn-start');
+const btnCatalog      = document.getElementById('btn-catalog');
 const playersList     = document.getElementById('players-list');
 const winScoreStat    = document.getElementById('win-score-stat');
 const winTitle        = document.getElementById('win-title');
@@ -102,7 +96,9 @@ const btnNextTurn     = document.getElementById('btn-next-turn');
 btnConfig.addEventListener('click', () => {
   const open = !configPanel.classList.contains('hidden');
   configPanel.classList.toggle('hidden', open);
-  btnConfig.textContent = open ? '⚙ CONFIG' : '⚙ CONFIG ▲';
+  btnConfig.setAttribute('aria-expanded', String(!open));
+  // Preserve the decorative glyph prefix and update the label suffix only.
+  btnConfig.innerHTML = `<span aria-hidden="true">⚙</span> CONFIG${!open ? ' ▲' : ''}`;
 });
 
 document.getElementById('win-score-select').addEventListener('change', e => {
@@ -150,7 +146,7 @@ btnStart.addEventListener('click', async () => {
   try {
     const names = Array.from(
       document.getElementById('player-names-config').querySelectorAll('input'),
-    ).map(el => el.value.trim() || el.placeholder || `Player ${el.id.split('-').pop()}`);
+    ).map((el, i) => el.value.trim() || `Player ${i + 1}`);
 
     const [refYears, data] = await Promise.all([
       Promise.all(names.map(() => api.referenceYear())),
@@ -260,6 +256,7 @@ btnReveal.addEventListener('click', async () => {
       year,
       name: game.currentTrack.name,
       artist: game.currentTrack.artist,
+      album: game.currentTrack.album,
       track_id: game.currentTrack.track_id,
       isReference: false,
       colorIndex: player.colorPool.shift() ?? Math.floor(Math.random() * 10),
@@ -300,15 +297,24 @@ btnReveal.addEventListener('click', async () => {
       const nextIdx = (game.currentPlayerIndex + 1) % game.players.length;
       wrongPopupNext.textContent = `It's ${game.players[nextIdx].name}'s turn`;
       wrongPopup.classList.remove('hidden');
+      btnWrongCont.focus();
     } else {
       setTimeout(async () => {
-        const data = await api.nextTurn();
-        syncPlayersFromResponse(data);
-        game.awaitingNextTurn = false;
-        game.phase = PHASE.STARTED;
-        game.currentTrack = null;
-        game.placedAtIndex = null;
-        render();
+        // Guard: only advance if still in the wrong phase (not navigated away).
+        if (game.phase !== PHASE.WRONG) return;
+        try {
+          const data = await api.nextTurn();
+          syncPlayersFromResponse(data);
+          game.awaitingNextTurn = false;
+          game.phase = PHASE.STARTED;
+          game.currentTrack = null;
+          game.placedAtIndex = null;
+          render();
+        } catch (e) {
+          showError(e.message);
+          game.phase = PHASE.STARTED;
+          render();
+        }
       }, 1500);
     }
   }
@@ -330,10 +336,17 @@ function resetGame() {
   wrongPopup.classList.add('hidden');
   startScreen.classList.remove('hidden');
   btnStart.disabled = !deviceSelect.value;
+  btnCatalog.disabled = !deviceSelect.value;
 }
 
 document.getElementById('btn-play-again').addEventListener('click', resetGame);
 btnReset.addEventListener('click', resetGame);
+btnReset.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && btnReset.classList.contains('logo-as-home')) {
+    e.preventDefault();
+    resetGame();
+  }
+});
 
 // ─── SKIP ──────────────────────────────────────────────────────────────────
 
@@ -348,7 +361,7 @@ btnSkip.addEventListener('click', async () => {
     }
     const [data, track] = await Promise.all([
       api.useWildcard(),
-      api.getSong(game.currentTrack ? [game.currentTrack.track_id] : []),
+      api.getSong(),
     ]);
     syncPlayersFromResponse(data);
     game.currentTrack = track;
@@ -382,11 +395,16 @@ btnAddWildcard.addEventListener('click', async () => {
 btnWrongCont.addEventListener('click', async () => {
   btnWrongCont.disabled = true;
   try {
+    if (game.playState === PLAY.PLAYING) {
+      await api.pause();
+      game.playState = PLAY.IDLE;
+    }
     const data = await api.nextTurn();
     syncPlayersFromResponse(data);
     game.awaitingNextTurn = false;
-    game.phase = PHASE.STARTED;
-    game.currentTrack = null;
+
+    game.currentTrack = await api.getSong();
+    game.phase = PHASE.PLACING;
     game.placedAtIndex = null;
     game.showAddWildcard = false;
     wrongPopup.classList.add('hidden');
@@ -462,12 +480,18 @@ function render() {
  * Renders player chips into #players-list.
  * The current player's chip gets the player-chip--current modifier class.
  */
+/**
+ * Renders player chips into #players-list.
+ * The current player's chip gets the player-chip--current modifier class.
+ */
 function renderPlayers() {
   playersList.innerHTML = '';
   game.players.forEach((p, i) => {
+    const isCurrent = i === game.currentPlayerIndex;
     const chip = document.createElement('div');
-    chip.className = 'player-chip' + (i === game.currentPlayerIndex ? ' player-chip--current' : '');
-    chip.setAttribute('aria-current', i === game.currentPlayerIndex ? 'true' : 'false');
+    chip.className = 'player-chip' + (isCurrent ? ' player-chip--current' : '');
+    chip.setAttribute('role', 'listitem');
+    if (isCurrent) chip.setAttribute('aria-current', 'true');
 
     const nameEl = document.createElement('span');
     nameEl.className = 'player-chip__name';
@@ -559,6 +583,13 @@ function makeTimelineCard(card) {
     artistEl.className = 'tc-artist';
     artistEl.textContent = card.artist;
     el.appendChild(artistEl);
+
+    if (card.album) {
+      const albumEl = document.createElement('div');
+      albumEl.className = 'tc-album';
+      albumEl.textContent = card.album;
+      el.appendChild(albumEl);
+    }
   }
 
   return el;
@@ -581,99 +612,46 @@ function updateUI() {
   const { phase } = game;
   const hasSong   = game.currentTrack !== null;
   const wildcards = currentPlayer()?.wildcards ?? 0;
+  const wasWonHidden = winScreen.classList.contains('hidden');
 
   currentCard.classList.toggle('hidden', phase !== PHASE.PLACING);
   currentCard.draggable = phase === PHASE.PLACING;
 
   songControls.classList.toggle('hidden', !hasSong || phase === PHASE.WRONG);
   btnReveal.disabled = phase !== PHASE.PLACED;
+  btnReveal.title = 'Reveal the song year and check your placement';
 
-  btnPlayPause.textContent = game.playState === PLAY.PLAYING ? '⏸ PAUSE' : '▶ PLAY';
+  btnPlayPause.innerHTML = game.playState === PLAY.PLAYING
+    ? '<span aria-hidden="true">⏸</span> PAUSE'
+    : '<span aria-hidden="true">▶</span> PLAY';
 
   btnNewSong.classList.toggle('hidden', phase !== PHASE.STARTED || game.awaitingNextTurn);
   btnNextTurn.classList.toggle('hidden', phase !== PHASE.STARTED || !game.awaitingNextTurn);
 
   scoreDisplay.classList.toggle('hidden', phase === PHASE.IDLE);
-  winScreen.classList.toggle('hidden', phase !== PHASE.WON);
+
+  const isWon = phase === PHASE.WON;
+  winScreen.classList.toggle('hidden', !isWon);
+  // Move focus into the win dialog when it first becomes visible.
+  if (isWon && wasWonHidden) {
+    document.getElementById('btn-play-again').focus();
+  }
 
   wildcardDisplay.classList.toggle('hidden', phase === PHASE.IDLE);
-  btnReset.classList.toggle('hidden', phase === PHASE.IDLE || phase === PHASE.WON);
-  stagingArea.classList.toggle('hidden', phase === PHASE.WON);
+  btnReset.classList.toggle('logo-as-home', phase !== PHASE.IDLE && !isWon);
+  stagingArea.classList.toggle('hidden', isWon);
 
   btnSkip.classList.toggle('hidden', !hasSong || phase === PHASE.WRONG);
   btnSkip.disabled = wildcards < 1;
-  btnSkip.title = wildcards < 1 ? 'No wildcards available' : 'Skip this song and get a new one (uses 1 wildcard)';
+  btnSkip.title = wildcards < 1
+    ? 'No wildcards available'
+    : 'Skip this song and get a new one (uses 1 wildcard)';
 
-  btnAddWildcard.classList.toggle('hidden', !game.showAddWildcard || phase === PHASE.WON);
+  btnAddWildcard.classList.toggle('hidden', !game.showAddWildcard || isWon);
+  btnAddWildcard.title = 'Award a wildcard for naming the song title and artist';
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
-
-/**
- * Fetches configured playlists from the API and renders the CONFIG checkboxes.
- * Silently no-ops on error — the song endpoint falls back to all playlists.
- */
-async function loadPlaylists() {
-  try {
-    const data = await api.getPlaylists();
-    game.availablePlaylists = data;
-    game.selectedPlaylists = new Set(data.map(p => p.playlist_id));
-    renderPlaylistConfig();
-    if (data.length > 0) {
-      document.getElementById('playlist-config-row').classList.remove('hidden');
-    }
-  } catch {
-    // silently fail — getSong will use all tracks
-  }
-}
-
-/** Builds playlist checkbox rows inside #playlist-checkboxes. */
-function renderPlaylistConfig() {
-  const container = document.getElementById('playlist-checkboxes');
-  if (!container) return;
-  container.innerHTML = '';
-  game.availablePlaylists.forEach(pl => {
-    const label = document.createElement('label');
-    label.className = 'playlist-option';
-
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.value = pl.playlist_id;
-    checkbox.checked = game.selectedPlaylists.has(pl.playlist_id);
-    checkbox.addEventListener('change', () => {
-      if (checkbox.checked) {
-        game.selectedPlaylists.add(pl.playlist_id);
-      } else {
-        if (game.selectedPlaylists.size <= 1) {
-          checkbox.checked = true;
-          return;
-        }
-        game.selectedPlaylists.delete(pl.playlist_id);
-      }
-      updatePlaylistCheckboxStates();
-    });
-
-    const nameSpan = document.createElement('span');
-    nameSpan.textContent = pl.name;
-
-    label.appendChild(checkbox);
-    label.appendChild(nameSpan);
-    container.appendChild(label);
-  });
-  updatePlaylistCheckboxStates();
-}
-
-/** Disables checkboxes when only one playlist remains selected. */
-function updatePlaylistCheckboxStates() {
-  const container = document.getElementById('playlist-checkboxes');
-  if (!container) return;
-  const onlyOne = game.selectedPlaylists.size === 1;
-  container.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-    const shouldDisable = onlyOne && cb.checked;
-    cb.disabled = shouldDisable;
-    cb.closest('.playlist-option').classList.toggle('disabled', shouldDisable);
-  });
-}
 
 /**
  * Fetches available Spotify devices and populates the device select.
@@ -697,6 +675,11 @@ async function loadDevices() {
         deviceSelect.value = active.device_id;
         await api.setDevice(active.device_id).catch(() => {});
         btnStart.disabled = false;
+        btnCatalog.disabled = false;
+        if (sessionStorage.getItem('vv-autostart')) {
+          sessionStorage.removeItem('vv-autostart');
+          btnStart.click();
+        }
       }
     }
   } catch {
@@ -714,19 +697,22 @@ function hideError() {
   errorMsg.classList.add('hidden');
 }
 
+btnCatalog.addEventListener('click', () => { window.location.href = '/catalog.html'; });
+
 deviceSelect.addEventListener('change', async e => {
   const deviceId = e.target.value;
   btnStart.disabled = !deviceId;
+  btnCatalog.disabled = !deviceId;
   if (!deviceId) return;
   try {
     await api.setDevice(deviceId);
   } catch {
     showError('Could not select device.');
     btnStart.disabled = true;
+    btnCatalog.disabled = true;
   }
 });
 
 document.getElementById('btn-refresh-devices').addEventListener('click', loadDevices); // no cached ref needed — event wired once
 
 loadDevices();
-loadPlaylists();
