@@ -93,12 +93,18 @@ def get_stats(
 
         if genres:
             ph = ", ".join("?" * len(genres))
-            cte_joins += (
-                " JOIN raw.tracks_artists ta_gf ON t.id = ta_gf.track_id"
-                " JOIN raw.artists_genres ag_gf ON ta_gf.artist_id = ag_gf.artist_id"
-                " JOIN raw.genres g_gf ON ag_gf.genre_id = g_gf.id"
+            cte_conds.append(
+                f"(NOT EXISTS ("
+                f"SELECT 1 FROM raw.tracks_artists ta0"
+                f" JOIN raw.artists_genres ag0 ON ta0.artist_id = ag0.artist_id"
+                f" WHERE ta0.track_id = t.id"
+                f") OR EXISTS ("
+                f"SELECT 1 FROM raw.tracks_artists ta_gf"
+                f" JOIN raw.artists_genres ag_gf ON ta_gf.artist_id = ag_gf.artist_id"
+                f" JOIN raw.genres g_gf ON ag_gf.genre_id = g_gf.id"
+                f" WHERE ta_gf.track_id = t.id AND g_gf.name IN ({ph})"
+                f"))"
             )
-            cte_conds.append(f"g_gf.name IN ({ph})")
             cte_params.extend(genres)
 
         if year_from is not None:
