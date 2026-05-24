@@ -1,4 +1,4 @@
-.PHONY: setup pre-commit run ruff-format test test-cov etl migrate
+.PHONY: setup pre-commit run ruff-format test test-cov etl migrate dev-etl dev-migrate dev-run
 
 # Install all dependencies into the project virtualenv
 setup:
@@ -43,3 +43,18 @@ etl:
 migrate:
 	@echo "Applying DB migrations..."
 	uv run python -m src.cli.run_etl --migrate
+
+# Start the FastAPI dev server against the dev DB
+dev-run:
+	@echo "Starting VinylVault (DEV) at http://127.0.0.1:8000 ..."
+	DUCKDB_FILEPATH=data/dev/vinylvault.duckdb uv run uvicorn src.backend.main:app --reload --host 127.0.0.1
+
+# Run ETL pipeline against the dev DB (uses data/dev/playlists.csv)
+dev-etl:
+	@echo "Running ETL pipeline (DEV)..."
+	DUCKDB_FILEPATH=data/dev/vinylvault.duckdb PLAYLIST_CSV_FILEPATH=data/dev/playlists.csv uv run python -m src.cli.run_etl
+
+# Apply DB migrations only against the dev DB
+dev-migrate:
+	@echo "Applying DB migrations (DEV)..."
+	DUCKDB_FILEPATH=data/dev/vinylvault.duckdb uv run python -m src.cli.run_etl --migrate

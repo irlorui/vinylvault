@@ -78,10 +78,16 @@ src/
   cli/
     run_etl.py     # CLI runner: python -m src.cli.run_etl
   frontend/
-    index.html / script.js / styles.css
+    index.html / script.js / styles.css    # main game UI, served at "/" by StaticFiles
+    catalog.html                           # Song Catalog page with charts and multi-filter support
+    assets/vinyl-mark.svg                  # shared SVG asset
 data/
-  vinylvault.duckdb  # local DuckDB database (gitignored)
-  playlists.csv      # playlist IDs for batch ETL runs
+  exe/
+    vinylvault.duckdb  # production DuckDB database (gitignored)
+    playlists.csv      # playlist IDs used by make etl / make migrate
+  dev/
+    vinylvault.duckdb  # dev DuckDB database (gitignored)
+    playlists.csv      # playlist IDs used by make dev-etl / make dev-migrate
 docs/              # documentation
 ```
 
@@ -99,6 +105,32 @@ VinylVault also accepts the full URL or the Spotify URI (`spotify:playlist:AAAAB
 ### API endpoints
 
 Full reference in [API documentation](docs/api.md):
+
+---
+
+## 🧑‍💻 Development environment
+
+VinylVault keeps two separate DuckDB databases so you can experiment without touching the production catalog:
+
+| Environment | DB path | Commands |
+|-------------|---------|---------|
+| **exe** (production) | `data/exe/vinylvault.duckdb` | `make run` · `make etl` · `make migrate` |
+| **dev** | `data/dev/vinylvault.duckdb` | `make dev-run` · `make dev-etl` · `make dev-migrate` |
+
+The `dev-*` targets set `DUCKDB_FILEPATH` and `PLAYLIST_CSV_FILEPATH` inline, which pydantic-settings picks up with higher priority than the `.env` file — no code changes or env file swapping needed.
+
+**Typical dev workflow:**
+
+```bash
+# 1. Populate the dev DB from data/dev/playlists.csv (a smaller/test playlist set)
+make dev-migrate   # create schema in dev DB
+make dev-etl       # fetch and enrich tracks into dev DB
+
+# 2. Run the app against the dev DB
+make dev-run
+```
+
+The exe and dev databases are independent — ETL runs on one never affect the other.
 
 ---
 
