@@ -809,9 +809,9 @@ button:disabled { opacity: 0.3; cursor: default; }
   }
 }
 
-/* ── Analytics page ────────────────────────────────────────────────────────── */
+/* ── Catalog page ────────────────────────────────────────────────────────── */
 
-#btn-analytics {
+#btn-catalog {
   font-size: 1.5rem;
   padding: 1.25rem 2.5rem;
   letter-spacing: 0.2em;
@@ -822,7 +822,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   font-weight: 700;
   font-family: inherit;
   text-transform: uppercase;
-  text-decoration: none;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -830,10 +830,43 @@ button:disabled { opacity: 0.3; cursor: default; }
   transition: opacity 0.2s;
 }
 
-#btn-analytics:hover { opacity: 0.85; }
-#btn-analytics:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+#btn-catalog:hover { opacity: 0.85; }
+#btn-catalog:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 
-.config-analytics-hint {
+.btn-device-tip {
+  position: relative;
+  display: inline-block;
+}
+
+.btn-device-tip:has(button:disabled):hover::after {
+  content: "Select a valid device in Config first";
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1a1a1a;
+  color: #ccc;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  border: 1px solid #333;
+  pointer-events: none;
+  z-index: 100;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-device-tip:has(button:disabled):hover::after {
+    animation: tooltip-fade-in 0.15s ease forwards;
+  }
+}
+
+@keyframes tooltip-fade-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+.config-catalog-hint {
   font-size: 0.7rem;
   color: #555;
   text-align: center;
@@ -842,7 +875,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 .config-link { color: var(--color-accent); text-decoration: none; }
 .config-link:hover { text-decoration: underline; }
 
-#analytics-page {
+#catalog-page {
   display: flex;
   flex-direction: column;
   gap: 2rem;
@@ -851,7 +884,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   animation: fade-in 0.4s ease;
 }
 
-.analytics-title {
+.catalog-title {
   font-family: 'Anton', Impact, sans-serif;
   font-size: clamp(2rem, 5vw, 3.5rem);
   letter-spacing: 0.1em;

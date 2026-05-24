@@ -81,6 +81,7 @@ const wildcardCount   = document.getElementById('wildcard-count');
 const winScreen       = document.getElementById('win-screen');
 const btnReset        = document.getElementById('app-logo');
 const btnStart        = document.getElementById('btn-start');
+const btnCatalog      = document.getElementById('btn-catalog');
 const playersList     = document.getElementById('players-list');
 const winScoreStat    = document.getElementById('win-score-stat');
 const winTitle        = document.getElementById('win-title');
@@ -335,6 +336,7 @@ function resetGame() {
   wrongPopup.classList.add('hidden');
   startScreen.classList.remove('hidden');
   btnStart.disabled = !deviceSelect.value;
+  btnCatalog.disabled = !deviceSelect.value;
 }
 
 document.getElementById('btn-play-again').addEventListener('click', resetGame);
@@ -673,6 +675,7 @@ async function loadDevices() {
         deviceSelect.value = active.device_id;
         await api.setDevice(active.device_id).catch(() => {});
         btnStart.disabled = false;
+        btnCatalog.disabled = false;
         if (sessionStorage.getItem('vv-autostart')) {
           sessionStorage.removeItem('vv-autostart');
           btnStart.click();
@@ -694,15 +697,19 @@ function hideError() {
   errorMsg.classList.add('hidden');
 }
 
+btnCatalog.addEventListener('click', () => { window.location.href = '/catalog.html'; });
+
 deviceSelect.addEventListener('change', async e => {
   const deviceId = e.target.value;
   btnStart.disabled = !deviceId;
+  btnCatalog.disabled = !deviceId;
   if (!deviceId) return;
   try {
     await api.setDevice(deviceId);
   } catch {
     showError('Could not select device.');
     btnStart.disabled = true;
+    btnCatalog.disabled = true;
   }
 });
 
