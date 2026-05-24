@@ -393,11 +393,16 @@ btnAddWildcard.addEventListener('click', async () => {
 btnWrongCont.addEventListener('click', async () => {
   btnWrongCont.disabled = true;
   try {
+    if (game.playState === PLAY.PLAYING) {
+      await api.pause();
+      game.playState = PLAY.IDLE;
+    }
     const data = await api.nextTurn();
     syncPlayersFromResponse(data);
     game.awaitingNextTurn = false;
-    game.phase = PHASE.STARTED;
-    game.currentTrack = null;
+
+    game.currentTrack = await api.getSong();
+    game.phase = PHASE.PLACING;
     game.placedAtIndex = null;
     game.showAddWildcard = false;
     wrongPopup.classList.add('hidden');

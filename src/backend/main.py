@@ -488,6 +488,7 @@ async def activate_playlist(
 
 class NoCacheStaticFiles(StaticFiles):
     """Custom StaticFiles subclass that adds no-cache headers to all responses."""
+
     async def get_response(self, path: str, scope):
         """Override to add Cache-Control: no-cache to all static file responses."""
         response = await super().get_response(path, scope)

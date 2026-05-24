@@ -150,11 +150,10 @@
   <main>
     <div id="app-header">
       <div class="header-left">
-        <div id="app-logo">
-          <img src="assets/vinyl-mark.svg" alt="" class="logo-mark">
+        <div id="app-logo" class="logo-as-home" role="link" tabindex="0" aria-label="VinylVault – go to home">
+          <img src="assets/vinyl-mark.svg" alt="" class="logo-mark" aria-hidden="true">
           <span class="logo-vinyl">VINYL</span><span class="logo-vault">VAULT</span>
         </div>
-        <button id="btn-home">HOME</button>
       </div>
       <img src="assets/Spotify_logo.svg" alt="Spotify" class="spotify-logo-header" height="28">
     </div>
@@ -197,6 +196,7 @@
                   <button type="button" id="btn-all-genres">All</button>
                   <button type="button" id="btn-no-genres">None</button>
                 </div>
+                <input type="text" id="genre-search" class="genre-search-input" placeholder="Search genres…" autocomplete="off">
                 <div id="genre-checkboxes"></div>
               </div>
             </div>
@@ -488,6 +488,14 @@
       syncGenreLabel();
     });
 
+    document.getElementById('genre-search').addEventListener('input', e => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#genre-checkboxes .genre-option').forEach(label => {
+        const name = label.querySelector('span').textContent.toLowerCase();
+        label.style.display = name.includes(q) ? '' : 'none';
+      });
+    });
+
     // Close dropdowns when clicking outside
     document.addEventListener('click', e => {
       if (!document.getElementById('playlist-dropdown').contains(e.target)) {
@@ -497,6 +505,8 @@
       if (!document.getElementById('genre-dropdown').contains(e.target)) {
         document.getElementById('genre-dropdown-menu').classList.add('hidden');
         document.getElementById('genre-dropdown-btn').setAttribute('aria-expanded', 'false');
+        document.getElementById('genre-search').value = '';
+        document.querySelectorAll('#genre-checkboxes .genre-option').forEach(l => l.style.display = '');
       }
     });
 
@@ -563,9 +573,9 @@
     });
 
     // ── Navigation ───────────────────────────────────────────────────────────
-    document.getElementById('btn-home').addEventListener('click', () => {
-      window.location.href = '/';
-    });
+    const appLogo = document.getElementById('app-logo');
+    appLogo.addEventListener('click', () => { window.location.href = '/'; });
+    appLogo.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.location.href = '/'; } });
 
     // ── Init ──────────────────────────────────────────────────────────────────
     async function init() {
