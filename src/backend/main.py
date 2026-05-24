@@ -486,4 +486,13 @@ async def activate_playlist(
     )
 
 
-app.mount("/", StaticFiles(directory="src/frontend", html=True), name="frontend")
+class NoCacheStaticFiles(StaticFiles):
+    """Custom StaticFiles subclass that adds no-cache headers to all responses."""
+    async def get_response(self, path: str, scope):
+        """Override to add Cache-Control: no-cache to all static file responses."""
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+
+app.mount("/", NoCacheStaticFiles(directory="src/frontend", html=True), name="frontend")

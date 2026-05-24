@@ -79,7 +79,7 @@ const scoreDisplay    = document.getElementById('score-display');
 const wildcardDisplay = document.getElementById('wildcard-display');
 const wildcardCount   = document.getElementById('wildcard-count');
 const winScreen       = document.getElementById('win-screen');
-const btnReset        = document.getElementById('btn-home');
+const btnReset        = document.getElementById('app-logo');
 const btnStart        = document.getElementById('btn-start');
 const playersList     = document.getElementById('players-list');
 const winScoreStat    = document.getElementById('win-score-stat');
@@ -339,6 +339,12 @@ function resetGame() {
 
 document.getElementById('btn-play-again').addEventListener('click', resetGame);
 btnReset.addEventListener('click', resetGame);
+btnReset.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && btnReset.classList.contains('logo-as-home')) {
+    e.preventDefault();
+    resetGame();
+  }
+});
 
 // ─── SKIP ──────────────────────────────────────────────────────────────────
 
@@ -625,7 +631,7 @@ function updateUI() {
   }
 
   wildcardDisplay.classList.toggle('hidden', phase === PHASE.IDLE);
-  btnReset.classList.toggle('hidden', phase === PHASE.IDLE || isWon);
+  btnReset.classList.toggle('logo-as-home', phase !== PHASE.IDLE && !isWon);
   stagingArea.classList.toggle('hidden', isWon);
 
   btnSkip.classList.toggle('hidden', !hasSong || phase === PHASE.WRONG);

@@ -66,6 +66,18 @@ main {
 .logo-vinyl { color: var(--color-pink); }
 .logo-vault { color: var(--color-text); }
 
+#app-logo.logo-as-home {
+  cursor: pointer;
+}
+#app-logo.logo-as-home:hover {
+  opacity: 0.75;
+}
+#app-logo.logo-as-home:focus-visible {
+  outline: 2px solid var(--color-pink);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
 .spotify-logo-header { width: auto; }
 
 /* ─── Buttons ─────────────────────────────────────────────────────────────── */
@@ -127,13 +139,6 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1.5px solid var(--color-border-dim);
 }
 
-#btn-home {
-  background: transparent;
-  color: var(--color-text);
-  border: 1.5px solid var(--color-border-dim);
-  padding: 0.5rem 1.25rem;
-  font-size: 0.8rem;
-}
 
 #btn-config {
   font-size: 1.5rem;
