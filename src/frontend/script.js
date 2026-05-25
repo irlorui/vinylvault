@@ -523,7 +523,20 @@ function renderTimeline() {
   const { phase, placedAtIndex } = game;
   const timeline = currentPlayer()?.timeline ?? [];
 
+  const needsTwoRows = timeline.length > 5;
+  timelineEl.classList.toggle('timeline--two-row', needsTwoRows);
+
+  let cardCount = 0;
+  let rowBreakInserted = false;
+
   for (let i = 0; i <= timeline.length; i++) {
+    if (needsTwoRows && !rowBreakInserted && cardCount === 5) {
+      const rowBreak = document.createElement('div');
+      rowBreak.className = 'tl-row-break';
+      timelineEl.appendChild(rowBreak);
+      rowBreakInserted = true;
+    }
+
     if (phase === PHASE.PLACING || (phase === PHASE.PLACED && placedAtIndex !== i)) {
       timelineEl.appendChild(makeDropZone(i));
     } else if (phase === PHASE.PLACED && placedAtIndex === i) {
@@ -534,6 +547,7 @@ function renderTimeline() {
 
     if (i < timeline.length) {
       timelineEl.appendChild(makeTimelineCard(timeline[i]));
+      cardCount++;
     }
   }
 }
@@ -581,7 +595,8 @@ function makeTimelineCard(card) {
 
     const artistEl = document.createElement('div');
     artistEl.className = 'tc-artist';
-    artistEl.textContent = card.artist;
+    const parts = card.artist ? card.artist.split(/,\s*/) : [];
+    artistEl.textContent = parts.length > 2 ? parts.slice(0, 2).join(', ') + '…' : (card.artist || '');
     el.appendChild(artistEl);
 
     if (card.album) {

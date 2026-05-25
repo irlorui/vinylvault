@@ -55,14 +55,14 @@ main {
 
 #app-logo {
   font-family: 'Anton', Impact, sans-serif;
-  font-size: 1.3rem;
+  font-size: 2.8rem;
   letter-spacing: 0.04em;
   display: flex;
   align-items: center;
   gap: 0.3rem;
 }
 
-.logo-mark  { width: 18px; height: 18px; }
+.logo-mark  { width: 36px; height: 36px; }
 .logo-vinyl { color: var(--color-pink); }
 .logo-vault { color: var(--color-text); }
 
@@ -78,7 +78,7 @@ main {
   border-radius: 2px;
 }
 
-.spotify-logo-header { width: auto; }
+.spotify-logo-header { width: auto; height: 44px; }
 
 /* ─── Buttons ─────────────────────────────────────────────────────────────── */
 
@@ -176,7 +176,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 .config-row:hover .config-label { color: #bbb; }
 
 .config-label {
-  font-size: 0.7rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-text-muted);
@@ -368,7 +368,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .player-chip__name {
-  font-size: 0.65rem;
+  font-size: 0.95rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -384,7 +384,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .player-chip__score {
-  font-size: 1.1rem;
+  font-size: 1.6rem;
   font-weight: 700;
   line-height: 1;
   color: var(--color-border-dim);
@@ -404,7 +404,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 .score-label,
 .topbar-label {
-  font-size: 0.65rem;
+  font-size: 0.95rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-border-dim);
@@ -424,7 +424,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .wc-count {
-  font-size: 0.9rem;
+  font-size: 1.3rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   color: var(--color-accent);
@@ -470,7 +470,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 .win-vinyl { width: 64px; height: 64px; }
 
 .win-eyebrow {
-  font-size: 0.75rem;
+  font-size: 1.1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -528,7 +528,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 .wrong-popup-eyebrow {
   color: var(--color-error);
-  font-size: 0.75rem;
+  font-size: 1.1rem;
   letter-spacing: 0.15em;
   font-weight: 700;
   text-transform: uppercase;
@@ -564,11 +564,25 @@ button:disabled { opacity: 0.3; cursor: default; }
   gap: 1rem;
 }
 
+.tl-row-break {
+  width: 100%;
+  flex-basis: 100%;
+  height: 0;
+}
+
+#timeline.timeline--two-row {
+  flex-wrap: wrap;
+  overflow-x: hidden;
+  min-height: 440px;
+  align-content: flex-start;
+  justify-content: center;
+}
+
 /* Timeline cards */
 .timeline-card {
   flex-shrink: 0;
-  width: 115px;
-  min-height: 155px;
+  width: 175px;
+  min-height: 240px;
   border-radius: 20px;
   display: flex;
   flex-direction: column;
@@ -622,32 +636,32 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .tc-year {
-  font-size: 1.6rem;
+  font-size: 2.2rem;
   font-weight: 700;
   line-height: 1;
 }
 
 .tc-label {
-  font-size: 0.6rem;
+  font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.2em;
   opacity: 0.65;
 }
 
 .tc-name {
-  font-size: 0.75rem;
+  font-size: 1.1rem;
   font-weight: 700;
   line-height: 1.2;
   word-break: break-word;
 }
 
 .tc-artist {
-  font-size: 0.68rem;
+  font-size: 1rem;
   opacity: 0.75;
 }
 
 .tc-album {
-  font-size: 0.62rem;
+  font-size: 0.9rem;
   opacity: 0.6;
   font-style: italic;
   display: -webkit-box;
@@ -657,7 +671,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .tc-mystery {
-  font-size: 2.5rem;
+  font-size: 3.5rem;
   font-weight: 700;
   color: var(--color-text-dim);
 }
@@ -739,13 +753,6 @@ button:disabled { opacity: 0.3; cursor: default; }
   font-weight: 700;
   color: var(--color-text-dim);
   line-height: 1;
-}
-
-.drag-hint {
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #444;
 }
 
 #song-controls {
@@ -915,7 +922,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .metric-label {
-  font-size: 0.72rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-text-muted);
@@ -941,7 +948,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .chart-title {
-  font-size: 0.72rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-text-muted);
@@ -988,7 +995,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 
 .filter-label {
-  font-size: 0.7rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-text-muted);
@@ -1007,8 +1014,8 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1px solid var(--color-border-mid);
   border-radius: 6px;
   padding: 6px 8px;
-  font-size: 0.9rem;
-  width: 78px;
+  font-size: 1.2rem;
+  width: 95px;
   font-family: inherit;
 }
 
@@ -1105,7 +1112,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   color: #e0e0e0;
   border: 1px solid var(--color-border-dim);
   padding: 0.6rem 1.75rem;
-  font-size: 0.85rem;
+  font-size: 1rem;
   letter-spacing: 0.15em;
   white-space: nowrap;
 }
@@ -1116,7 +1123,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   background: var(--color-accent);
   color: #111;
   padding: 0.6rem 1.75rem;
-  font-size: 0.85rem;
+  font-size: 1rem;
   letter-spacing: 0.15em;
   white-space: nowrap;
 }
