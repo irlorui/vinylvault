@@ -17,6 +17,7 @@ from src.analytics.queries import (
     get_db_playlists,
     get_filtered_track_uris,
     get_playlist_tracks_for_game,
+    mark_track_in_review,
 )
 from src.analytics.routes import router as analytics_router
 from src.backend.config import get_settings
@@ -212,6 +213,36 @@ async def add_score(gp: GamePlayers = Depends(get_players)) -> PlayersResponse:
     return _players_response(gp)
 
 
+@app.post("/api/score/remove", response_model=PlayersResponse)
+async def remove_score(gp: GamePlayers = Depends(get_players)) -> PlayersResponse:
+    """Subtract one point from the current player's score (floored at 1)."""
+    gp.current.score.remove()
+    return _players_response(gp)
+
+
+@app.post("/api/songs/{track_uri:path}/report", status_code=204)
+async def report_song(track_uri: str, request: Request) -> None:
+    """Mark a track as in_review and remove it from all in-memory caches.
+
+    The track is excluded from future game sessions until its status is
+    cleared to 'reviewed'. Returns 204 on success, 404 if not found.
+    """
+    db = get_db_client()
+    found = await run_in_threadpool(mark_track_in_review, db, track_uri)
+    if not found:
+        raise HTTPException(status_code=404, detail="Track not found.")
+    request.app.state.tracks = [
+        t for t in request.app.state.tracks if t["id"] != track_uri
+    ]
+    for pid in request.app.state.tracks_by_playlist:
+        request.app.state.tracks_by_playlist[pid] = [
+            t for t in request.app.state.tracks_by_playlist[pid] if t["id"] != track_uri
+        ]
+    request.app.state.played_ids.discard(track_uri)
+    if request.app.state.filtered_track_ids is not None:
+        request.app.state.filtered_track_ids.discard(track_uri)
+
+
 @app.get("/api/playlists", response_model=list[PlaylistInfo])
 async def get_playlists(request: Request) -> list[PlaylistInfo]:
     """Return all configured playlists available for the game."""
@@ -378,7 +409,14 @@ async def run_etl_route(
             status_code=409, detail="An ETL run is already in progress."
         )
     db = get_db_client()
-    background_tasks.add_task(run_etl, body.playlist_uris, sp, db, status)
+    background_tasks.add_task(
+        run_etl,
+        body.playlist_uris,
+        sp,
+        db,
+        status,
+        Path(get_settings().songs_to_delete_csv_filepath),
+    )
     return ETLStatusResponse(
         status="running",
         playlists_processed=0,
@@ -414,7 +452,14 @@ async def import_playlist(
         append_playlist_id, Path(get_settings().playlist_csv_filepath), playlist_id
     )
     db = get_db_client()
-    background_tasks.add_task(run_etl, req.playlist_uris, sp, db, status)
+    background_tasks.add_task(
+        run_etl,
+        req.playlist_uris,
+        sp,
+        db,
+        status,
+        Path(get_settings().songs_to_delete_csv_filepath),
+    )
     return ETLStatusResponse(
         status="running",
         playlists_processed=0,

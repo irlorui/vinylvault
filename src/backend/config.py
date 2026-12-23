@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     cache_path: str = ".config/.cache"
     duckdb_filepath: str = Field(default="data/exe/vinylvault.duckdb")
     playlist_csv_filepath: str = Field(default="data/exe/playlists.csv")
+    songs_to_delete_csv_filepath: str = Field(default="data/songs_to_delete.csv")
 
     def playlist_id_list(self) -> list[str]:
         """Return playlist IDs as a list, split from the comma-separated string."""

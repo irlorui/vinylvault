@@ -73,6 +73,8 @@ For each playlist the pipeline runs the following phases in order:
                               6. Populate tracks_artists
                                           ↓
                               7. Replace playlist_tracks
+                                          ↓
+                              8. Delete songs_to_delete.csv entries
 ```
 
 ### 1. Skip check
@@ -97,7 +99,12 @@ After all playlists are fetched, unique artist IDs are batched into groups of 50
 
 ### 5. Transform + upsert tracks (`src/etl/transformer.py`)
 
-`transform_tracks` converts raw Spotify dicts to `raw.tracks` rows, deduplicating by track ID. Artists and genres are stored in separate linking tables, not in the tracks table.
+`transform_tracks` converts raw Spotify dicts to `raw.tracks` rows with two cleaning passes before upserting:
+
+- **Compilation filter** — `_is_compilation_album` checks the album name against a list of patterns (Greatest Hits, Best Of, Éxitos, year ranges like 1982–1994, etc.). Matching tracks are dropped entirely so their incorrect release year (the compilation's year, not the original) never enters the DB.
+- **Cross-ID deduplication** — tracks with the same lowercase title and artist set that appear under multiple Spotify IDs (e.g. a reissue) are merged, keeping the earliest release year.
+
+Artists and genres are stored in separate linking tables, not in the tracks table.
 
 ### 6. Populate tracks_artists
 
@@ -106,6 +113,12 @@ Resolves integer PKs for all tracks and artists, then bulk-inserts into `raw.tra
 ### 7. Replace playlist_tracks
 
 For each playlist, deletes existing `raw.playlist_tracks` rows and re-inserts them with the current track order (position index). Deduplicates tracks that appear multiple times in the same playlist (first occurrence wins).
+
+### 8. Delete `songs_to_delete.csv` entries (`src/etl/pipeline.py`)
+
+After all tracks are upserted, `_delete_songs_from_csv` reads `data/songs_to_delete.csv` (or the path configured via `SONGS_TO_DELETE_CSV_FILEPATH`). For each track URI listed in the `track_uri` column, it calls `delete_track()` from `src/analytics/queries.py` to hard-delete the row from DuckDB. This step runs unconditionally on every ETL run and silently skips if the file is missing or the column is absent.
+
+This provides a lightweight curation workflow: add unwanted track URIs to `data/songs_to_delete.csv` and they'll be permanently removed from the DB on the next ETL run.
 
 ---
 
@@ -136,6 +149,7 @@ The database lives at `data/vinylvault.duckdb`. Migrations are in `src/etl/migra
 | `album_id` | `VARCHAR` | Spotify album ID |
 | `inserted_at` | `TIMESTAMP` | First inserted |
 | `updated_at` | `TIMESTAMP` | Last upserted |
+| `status` | `VARCHAR` | NULL = active; `'in_review'` = reported by player (excluded from games); `'reviewed'` = cleared (re-eligible) |
 
 #### `raw.artists`
 
@@ -210,7 +224,7 @@ One row per playlist per ETL run.
 | `src/etl/pipeline.py` | Orchestrator: coordinates all phases, mutates status dict |
 | `src/etl/db.py` | `DuckDBClient` wrapper + `get_db_client()` singleton |
 | `src/etl/enricher.py` | Genre enrichment: batched `sp.artists()` with DB cache |
-| `src/etl/transformer.py` | `transform_tracks` (Spotify dicts → DB rows), `db_row_to_game_track` (DB row → game format) |
+| `src/etl/transformer.py` | `transform_tracks` (Spotify dicts → DB rows; filters compilations via `_is_compilation_album`, deduplicates cross-ID), `db_row_to_game_track` (DB row → game format) |
 | `src/etl/models.py` | `ETLRunRequest` (validates/normalises URIs), `ETLStatusResponse` |
 | `src/utils/csv_reader.py` | `read_playlist_ids(path)` — reads `playlist_id` column from CSV |
 | `src/etl/migrations/` | SQL scripts applied by `DuckDBClient.run_migrations()` |

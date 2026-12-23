@@ -32,6 +32,8 @@ const api = {
   initPlayers:   (names) => api._post('/api/players/init', { names }),
   nextTurn:      () => api._post('/api/turn/next'),
   addScore:      () => api._post('/api/score/add'),
+  removeScore:   () => api._post('/api/score/remove'),
+  reportSong:    (trackUri) => api._post(`/api/songs/${encodeURIComponent(trackUri)}/report`),
   addWildcard:   () => api._post('/api/wildcard/add'),
   useWildcard:   () => api._post('/api/wildcard/use'),
   getSong:    () => api._get('/api/song'),
@@ -50,6 +52,7 @@ const game = {
   currentPlayerIndex: 0,
   awaitingNextTurn: false,
   currentTrack: null,
+  lastRevealedTrackId: null,
   placedAtIndex: null,
   playState: PLAY.IDLE,
   showAddWildcard: false,
@@ -86,10 +89,21 @@ const playersList     = document.getElementById('players-list');
 const winScoreStat    = document.getElementById('win-score-stat');
 const winTitle        = document.getElementById('win-title');
 const deviceSelect    = document.getElementById('device-select');
-const wrongPopup      = document.getElementById('wrong-popup');
-const wrongPopupNext  = document.getElementById('wrong-popup-next');
-const btnWrongCont    = document.getElementById('btn-wrong-continue');
-const btnNextTurn     = document.getElementById('btn-next-turn');
+const wrongPopup            = document.getElementById('wrong-popup');
+const wrongPopupNext        = document.getElementById('wrong-popup-next');
+const wrongPopupTrackName   = document.getElementById('wrong-popup-track-name');
+const wrongPopupTrackArtist = document.getElementById('wrong-popup-track-artist');
+const wrongPopupTrackYear   = document.getElementById('wrong-popup-track-year');
+const btnWrongCont          = document.getElementById('btn-wrong-continue');
+const btnWrongReport        = document.getElementById('btn-wrong-report');
+const btnNextTurn            = document.getElementById('btn-next-turn');
+const btnReportCard          = document.getElementById('btn-report-card');
+const reportConfirmPopup     = document.getElementById('report-confirm-popup');
+const btnReportConfirmYes    = document.getElementById('btn-report-confirm-yes');
+const btnReportConfirmNo     = document.getElementById('btn-report-confirm-no');
+
+/** Callback stored when a report button is clicked; executed when the user confirms. */
+let pendingReportAction = null;
 
 // ─── Config ────────────────────────────────────────────────────────────────
 
@@ -204,6 +218,7 @@ btnNewSong.addEventListener('click', async () => {
       game.awaitingNextTurn = false;
     }
 
+    game.lastRevealedTrackId = null;
     game.currentTrack = await api.getSong();
     game.phase = PHASE.PLACING;
     game.placedAtIndex = null;
@@ -252,6 +267,7 @@ btnReveal.addEventListener('click', async () => {
   const valid  = (!left || left.year <= year) && (!right || right.year >= year);
 
   if (valid) {
+    game.lastRevealedTrackId = game.currentTrack.track_id;
     player.timeline.splice(game.placedAtIndex, 0, {
       year,
       name: game.currentTrack.name,
@@ -293,30 +309,18 @@ btnReveal.addEventListener('click', async () => {
     game.phase = PHASE.WRONG;
     render();
 
+    wrongPopupTrackName.textContent   = game.currentTrack.name;
+    wrongPopupTrackArtist.textContent = game.currentTrack.artist;
+    wrongPopupTrackYear.textContent   = game.currentTrack.year;
     if (game.players.length > 1) {
       const nextIdx = (game.currentPlayerIndex + 1) % game.players.length;
       wrongPopupNext.textContent = `It's ${game.players[nextIdx].name}'s turn`;
-      wrongPopup.classList.remove('hidden');
-      btnWrongCont.focus();
+      wrongPopupNext.classList.remove('hidden');
     } else {
-      setTimeout(async () => {
-        // Guard: only advance if still in the wrong phase (not navigated away).
-        if (game.phase !== PHASE.WRONG) return;
-        try {
-          const data = await api.nextTurn();
-          syncPlayersFromResponse(data);
-          game.awaitingNextTurn = false;
-          game.phase = PHASE.STARTED;
-          game.currentTrack = null;
-          game.placedAtIndex = null;
-          render();
-        } catch (e) {
-          showError(e.message);
-          game.phase = PHASE.STARTED;
-          render();
-        }
-      }, 1500);
+      wrongPopupNext.classList.add('hidden');
     }
+    wrongPopup.classList.remove('hidden');
+    btnWrongCont.focus();
   }
 });
 
@@ -328,12 +332,15 @@ function resetGame() {
   game.currentPlayerIndex = 0;
   game.awaitingNextTurn = false;
   game.currentTrack = null;
+  game.lastRevealedTrackId = null;
   game.placedAtIndex = null;
   game.showAddWildcard = false;
   game.playState = PLAY.IDLE;
   gameScreen.classList.add('hidden');
   winScreen.classList.add('hidden');
   wrongPopup.classList.add('hidden');
+  reportConfirmPopup.classList.add('hidden');
+  pendingReportAction = null;
   startScreen.classList.remove('hidden');
   btnStart.disabled = !deviceSelect.value;
   btnCatalog.disabled = !deviceSelect.value;
@@ -394,6 +401,7 @@ btnAddWildcard.addEventListener('click', async () => {
 
 btnWrongCont.addEventListener('click', async () => {
   btnWrongCont.disabled = true;
+  btnWrongReport.disabled = true;
   try {
     if (game.playState === PLAY.PLAYING) {
       await api.pause();
@@ -402,6 +410,7 @@ btnWrongCont.addEventListener('click', async () => {
     const data = await api.nextTurn();
     syncPlayersFromResponse(data);
     game.awaitingNextTurn = false;
+    game.lastRevealedTrackId = null;
 
     game.currentTrack = await api.getSong();
     game.phase = PHASE.PLACING;
@@ -413,7 +422,98 @@ btnWrongCont.addEventListener('click', async () => {
     showError(e.message);
   } finally {
     btnWrongCont.disabled = false;
+    btnWrongReport.disabled = false;
   }
+});
+
+// ─── WRONG REPORT ──────────────────────────────────────────────────────────
+
+btnWrongReport.addEventListener('click', () => {
+  pendingReportAction = async () => {
+    btnWrongReport.disabled = true;
+    btnWrongCont.disabled = true;
+    hideError();
+    try {
+      const trackUri = game.currentTrack.track_id;
+      await api.reportSong(trackUri);
+      if (game.playState === PLAY.PLAYING) {
+        await api.pause();
+        game.playState = PLAY.IDLE;
+      }
+      // Same player gets a new card — do NOT advance turn
+      game.currentTrack = await api.getSong();
+      game.phase = PHASE.PLACING;
+      game.placedAtIndex = null;
+      game.showAddWildcard = false;
+      wrongPopup.classList.add('hidden');
+      render();
+    } catch (e) {
+      showError(e.message);
+    } finally {
+      btnWrongReport.disabled = false;
+      btnWrongCont.disabled = false;
+    }
+  };
+  reportConfirmPopup.classList.remove('hidden');
+  btnReportConfirmYes.focus();
+});
+
+// ─── REPORT CARD (after correct reveal) ────────────────────────────────────
+
+btnReportCard.addEventListener('click', () => {
+  pendingReportAction = async () => {
+    btnReportCard.disabled = true;
+    hideError();
+    try {
+      const trackUri = game.lastRevealedTrackId;
+      // Reverse score and report track in parallel
+      const [data] = await Promise.all([
+        api.removeScore(),
+        api.reportSong(trackUri),
+      ]);
+      syncPlayersFromResponse(data);
+
+      // Remove the reported card from the current player's timeline
+      const cp = currentPlayer();
+      const lastIdx = cp.timeline.findLastIndex(c => !c.isReference && c.track_id === trackUri);
+      if (lastIdx !== -1) cp.timeline.splice(lastIdx, 1);
+
+      game.awaitingNextTurn = false;
+      game.lastRevealedTrackId = null;
+      game.showAddWildcard = false;
+      if (game.playState === PLAY.PLAYING) {
+        await api.pause();
+        game.playState = PLAY.IDLE;
+      }
+      // Same player gets a new card — do NOT advance turn
+      game.currentTrack = await api.getSong();
+      game.phase = PHASE.PLACING;
+      game.placedAtIndex = null;
+      render();
+    } catch (e) {
+      showError(e.message);
+    } finally {
+      btnReportCard.disabled = false;
+    }
+  };
+  reportConfirmPopup.classList.remove('hidden');
+  btnReportConfirmYes.focus();
+});
+
+// ─── REPORT CONFIRM ────────────────────────────────────────────────────────
+
+btnReportConfirmYes.addEventListener('click', async () => {
+  reportConfirmPopup.classList.add('hidden');
+  if (pendingReportAction) {
+    const fn = pendingReportAction;
+    pendingReportAction = null;
+    await fn();
+  }
+});
+
+btnReportConfirmNo.addEventListener('click', () => {
+  reportConfirmPopup.classList.add('hidden');
+  pendingReportAction = null;
 });
 
 // ─── NEXT TURN ─────────────────────────────────────────────────────────────
@@ -429,6 +529,7 @@ btnNextTurn.addEventListener('click', async () => {
     const data = await api.nextTurn();
     syncPlayersFromResponse(data);
     game.awaitingNextTurn = false;
+    game.lastRevealedTrackId = null;
 
     game.currentTrack = await api.getSong();
     game.phase = PHASE.PLACING;
@@ -637,8 +738,8 @@ function updateUI() {
   btnReveal.title = 'Reveal the song year and check your placement';
 
   btnPlayPause.innerHTML = game.playState === PLAY.PLAYING
-    ? '<span aria-hidden="true">⏸</span> PAUSE'
-    : '<span aria-hidden="true">▶</span> PLAY';
+    ? '<span class="btn-label"><span aria-hidden="true">⏸</span> PAUSE</span>'
+    : '<span class="btn-label"><span aria-hidden="true">▶</span> PLAY</span>';
 
   btnNewSong.classList.toggle('hidden', phase !== PHASE.STARTED || game.awaitingNextTurn);
   btnNextTurn.classList.toggle('hidden', phase !== PHASE.STARTED || !game.awaitingNextTurn);
@@ -664,6 +765,8 @@ function updateUI() {
 
   btnAddWildcard.classList.toggle('hidden', !game.showAddWildcard || isWon);
   btnAddWildcard.title = 'Award a wildcard for naming the song title and artist';
+
+  btnReportCard.classList.toggle('hidden', !(phase === PHASE.STARTED && game.awaitingNextTurn));
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────

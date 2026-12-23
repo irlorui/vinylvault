@@ -262,7 +262,7 @@ def get_playlist_tracks_for_game(db: DuckDBClient, playlist_uri: str) -> list[di
             "JOIN raw.playlists p ON pt.playlist_id = p.id "
             "LEFT JOIN raw.tracks_artists ta ON t.id = ta.track_id "
             "LEFT JOIN raw.artists a ON ta.artist_id = a.id "
-            "WHERE p.playlist_uri = ? "
+            "WHERE p.playlist_uri = ? AND (t.status IS NULL OR t.status = 'reviewed') "
             "GROUP BY t.track_uri, t.name, t.release_year, t.album_name, pt.position "
             "ORDER BY pt.position",
             [playlist_uri],
@@ -343,6 +343,27 @@ def delete_playlist(db: DuckDBClient, playlist_uri: str) -> bool:
         "DELETE FROM raw.playlist_tracks WHERE playlist_id = ?", [playlist_id]
     )
     db.connection.execute("DELETE FROM raw.playlists WHERE id = ?", [playlist_id])
+    return True
+
+
+def mark_track_in_review(db: DuckDBClient, track_uri: str) -> bool:
+    """Set status = 'in_review' on a track so it is excluded from future games.
+
+    Args:
+        db: Active DuckDB client.
+        track_uri: Spotify URI of the track (``track_uri`` in ``raw.tracks``).
+
+    Returns:
+        True if the track existed and was updated; False if not found.
+    """
+    row = db.connection.execute(
+        "SELECT id FROM raw.tracks WHERE track_uri = ?", [track_uri]
+    ).fetchone()
+    if row is None:
+        return False
+    db.connection.execute(
+        "UPDATE raw.tracks SET status = 'in_review' WHERE track_uri = ?", [track_uri]
+    )
     return True
 
 

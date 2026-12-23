@@ -540,7 +540,99 @@ button:disabled { opacity: 0.3; cursor: default; }
   color: #fff;
 }
 
+#wrong-popup-track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0.25rem 0;
+}
+
+#wrong-popup-track-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+#wrong-popup-track-artist {
+  font-size: 0.9rem;
+  color: var(--color-text-dim);
+}
+
+#wrong-popup-track-year {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+#wrong-popup-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
 #btn-wrong-continue {
+  background: transparent;
+  color: var(--color-text);
+  border: 1.5px solid var(--color-border-dim);
+}
+
+#btn-wrong-report,
+#btn-report-card {
+  background: transparent;
+  color: var(--color-error-text);
+  border: 1.5px solid var(--color-error);
+}
+
+/* ─── Report confirm popup ────────────────────────────────────────────────── */
+
+#report-confirm-popup {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 110;
+}
+
+#report-confirm-card {
+  background: #1a1a1a;
+  border: 2px solid var(--color-error);
+  border-radius: var(--radius-card);
+  padding: 2.5rem 3rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 280px;
+  max-width: 380px;
+}
+
+#report-confirm-heading {
+  color: var(--color-error);
+  font-size: 1.1rem;
+  letter-spacing: 0.15em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+#report-confirm-subtext {
+  font-size: 0.9rem;
+  color: var(--color-text-dim);
+}
+
+#report-confirm-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+#btn-report-confirm-yes {
+  background: transparent;
+  color: var(--color-error-text);
+  border: 1.5px solid var(--color-error);
+}
+
+#btn-report-confirm-no {
   background: transparent;
   color: var(--color-text);
   border: 1.5px solid var(--color-border-dim);
@@ -758,6 +850,46 @@ button:disabled { opacity: 0.3; cursor: default; }
 #song-controls {
   display: flex;
   gap: 1rem;
+}
+
+#song-controls button {
+  display: flex;
+  align-items: center;
+}
+
+[data-tooltip] {
+  position: relative;
+}
+
+[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: normal;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 10;
+}
+
+[data-tooltip]:hover::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tooltip]::before {
+    transition: none;
+  }
 }
 
 /* ─── Error ───────────────────────────────────────────────────────────────── */

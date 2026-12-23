@@ -16,6 +16,10 @@ class GameScore:
         """Add one point for a correct card placement."""
         self.value += 1
 
+    def remove(self) -> None:
+        """Subtract one point, floored at 1 (the reference card)."""
+        self.value = max(1, self.value - 1)
+
 
 class GameWildcard:
     """Tracks available wildcards for one game session."""

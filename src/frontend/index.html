@@ -105,16 +105,35 @@
       <div id="wrong-popup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="wrong-popup-heading">
         <div id="wrong-popup-card">
           <p class="wrong-popup-eyebrow" id="wrong-popup-heading">WRONG!</p>
+          <div id="wrong-popup-track">
+            <p id="wrong-popup-track-name"></p>
+            <p id="wrong-popup-track-artist"></p>
+            <p id="wrong-popup-track-year"></p>
+          </div>
           <p id="wrong-popup-next"></p>
-          <button id="btn-wrong-continue">CONTINUE</button>
+          <div id="wrong-popup-actions">
+            <button id="btn-wrong-report">REPORT</button>
+            <button id="btn-wrong-continue">CLOSE</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="report-confirm-popup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="report-confirm-heading">
+        <div id="report-confirm-card">
+          <p id="report-confirm-heading">Report this card?</p>
+          <p id="report-confirm-subtext">This will flag it for review and remove it from the current game.</p>
+          <div id="report-confirm-actions">
+            <button id="btn-report-confirm-yes">YES, REPORT</button>
+            <button id="btn-report-confirm-no">CANCEL</button>
+          </div>
         </div>
       </div>
 
       <div id="staging-area">
         <div id="song-controls" class="hidden">
-          <button id="btn-play-pause"><span aria-hidden="true">▶</span> PLAY</button>
-          <button id="btn-skip" class="hidden" disabled>SKIP</button>
-          <button id="btn-reveal" disabled>REVEAL</button>
+          <button id="btn-play-pause" data-tooltip="Play or pause the song"><span class="btn-label"><span aria-hidden="true">▶</span> PLAY</span></button>
+          <button id="btn-skip" class="hidden" disabled data-tooltip="Use a wildcard to skip"><span class="btn-label">SKIP</span></button>
+          <button id="btn-reveal" disabled data-tooltip="Check your placement"><span class="btn-label">REVEAL</span></button>
         </div>
 
         <div id="current-card" class="hidden" draggable="false" aria-label="Mystery card — drag to the timeline">
@@ -124,6 +143,7 @@
           <button id="btn-new-song" class="hidden">NEW SONG</button>
           <button id="btn-next-turn" class="hidden">NEXT TURN</button>
           <button id="btn-add-wildcard" class="hidden">+1 WILDCARD<span class="wc-icon" aria-hidden="true"> ✦ </span></button>
+          <button id="btn-report-card" class="hidden">REPORT CARD</button>
         </div>
       </div>
     </section>

@@ -1,34 +1,69 @@
 """Pure transformation functions: Spotify dicts → DB row dicts and back."""
 
+import re
 from datetime import datetime, timezone
+
+# Matches album names that are clearly compilations or recopilatory releases.
+# Intentionally conservative: excludes "edition", "remaster", "deluxe", etc.
+# which can be primary releases.
+_COMPILATION_PATTERN = re.compile(
+    r"(?i)\b(great(est)?|hits|best[\s\-]of|lo mejor|[éèe]xitos|"
+    r"collection|essential)\b"
+    r"|\d{4}\s*[-–—]\s*\d{4}",  # year-range spans like "1982–1994"
+)
+
+
+def _is_compilation_album(album_name: str) -> bool:
+    """Return True if album_name looks like a compilation or recopilatory."""
+    return bool(_COMPILATION_PATTERN.search(album_name))
 
 
 def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
     """Convert raw Spotify track dicts to DB row dicts for raw.tracks.
 
-    Deduplicates by track_id. Artists and genres are stored in separate
-    linking tables (tracks_artists, artists_genres) and not included here.
+    Skips tracks from compilation/recopilatory albums to avoid incorrect year
+    assignments (compilations report the compilation's year, not the original).
+    Deduplicates by track_id and by (name, artist_ids), keeping the earliest
+    release year when the same song appears under multiple track IDs.
     """
-    seen: set[str] = set()
-    rows = []
+    seen_uri: set[str] = set()
+    seen_song: dict[tuple, int] = {}  # (name_lower, frozenset_artist_ids) → rows index
+    rows: list[dict] = []
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     for track in raw_tracks:
         track_id = track.get("id")
-        if not track_id or track_id in seen:
+        if not track_id or track_id in seen_uri:
             continue
-        seen.add(track_id)
+        seen_uri.add(track_id)
+
         album = track.get("album") or {}
-        rows.append(
-            {
-                "track_uri": track_id,
-                "name": track.get("name", ""),
-                "release_year": _parse_year(album.get("release_date", "")),
-                "album_name": album.get("name", ""),
-                "album_id": album.get("id", ""),
-                "inserted_at": now,
-                "updated_at": now,
-            }
-        )
+        album_name = album.get("name", "")
+        if _is_compilation_album(album_name):
+            continue
+
+        release_year = _parse_year(album.get("release_date", ""))
+        artist_ids = frozenset(a.get("id", "") for a in (track.get("artists") or []))
+        song_key = (track.get("name", "").lower(), artist_ids)
+
+        row = {
+            "track_uri": track_id,
+            "name": track.get("name", ""),
+            "release_year": release_year,
+            "album_name": album_name,
+            "album_id": album.get("id", ""),
+            "inserted_at": now,
+            "updated_at": now,
+        }
+
+        if song_key in seen_song:
+            existing_idx = seen_song[song_key]
+            existing_year = rows[existing_idx]["release_year"]
+            if release_year and (not existing_year or release_year < existing_year):
+                rows[existing_idx] = row
+        else:
+            seen_song[song_key] = len(rows)
+            rows.append(row)
+
     return rows
 
 

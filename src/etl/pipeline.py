@@ -1,14 +1,17 @@
-"""ETL pipeline orchestrator: fetch → enrich → transform → upsert."""
+"""ETL pipeline orchestrator: fetch → enrich → transform → upsert → delete."""
 
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 
 import spotipy
 
+from src.analytics.queries import delete_track
 from src.backend.spotify import fetch_all_tracks_enriched, get_playlist_name
 from src.etl.db import DuckDBClient
 from src.etl.enricher import enrich_genres
 from src.etl.transformer import transform_tracks
+from src.utils.csv_reader import read_column
 
 logger = logging.getLogger(__name__)
 
@@ -79,10 +82,13 @@ def run_etl(
     sp: spotipy.Spotify,
     db: DuckDBClient,
     status: dict,
+    songs_to_delete_csv: Path | None = None,
 ) -> None:
     """Run the full ETL pipeline for a list of playlist URIs.
 
     Mutates `status` in-place so GET /api/etl/status reflects live progress.
+    After upserting tracks, hard-deletes any track URIs listed in
+    `songs_to_delete_csv` (track_uri column). Missing file is silently skipped.
     """
     db.run_migrations()
 
@@ -210,6 +216,8 @@ def run_etl(
             for playlist_uri, tracks in playlist_track_map.items():
                 _replace_playlist_tracks(db, playlist_uri, tracks)
 
+        _delete_songs_from_csv(db, songs_to_delete_csv)
+
         status.update({"status": "done", "finished_at": datetime.now(timezone.utc)})
         logger.info("ETL complete: %d tracks upserted", status["tracks_upserted"])
 
@@ -222,6 +230,43 @@ def run_etl(
                 "finished_at": datetime.now(timezone.utc),
             }
         )
+
+
+def _delete_songs_from_csv(db: DuckDBClient, csv_path: Path | None) -> None:
+    """Hard-delete tracks listed in a CSV file from the database.
+
+    Reads the ``track_uri`` column and calls ``delete_track`` for each entry.
+    Silently skips if ``csv_path`` is None or the file does not exist.
+
+    Args:
+        db: Active DuckDB client.
+        csv_path: Path to a CSV file with a ``track_uri`` column, or None.
+    """
+    if csv_path is None:
+        logger.debug("songs_to_delete_csv not configured, skipping deletion step")
+        return
+    if not csv_path.exists():
+        logger.debug("songs_to_delete_csv not found at %s, skipping", csv_path)
+        return
+
+    try:
+        track_uris = read_column(csv_path, "track_uri")
+    except KeyError:
+        logger.warning(
+            "songs_to_delete_csv at %s has no 'track_uri' column, skipping", csv_path
+        )
+        return
+
+    deleted = 0
+    for uri in track_uris:
+        if delete_track(db, uri):
+            deleted += 1
+    logger.info(
+        "Deletion step: removed %d/%d track(s) listed in %s",
+        deleted,
+        len(track_uris),
+        csv_path,
+    )
 
 
 def _populate_tracks_artists(db: DuckDBClient, all_tracks: list[dict]) -> None:

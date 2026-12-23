@@ -93,7 +93,13 @@ def main() -> None:
         "finished_at": None,
     }
 
-    run_etl(req.playlist_uris, sp, db, status)
+    run_etl(
+        req.playlist_uris,
+        sp,
+        db,
+        status,
+        songs_to_delete_csv=Path(get_settings().songs_to_delete_csv_filepath),
+    )
 
     if status["status"] == "error":
         print(f"\nETL failed: {status['error']}", file=sys.stderr)
