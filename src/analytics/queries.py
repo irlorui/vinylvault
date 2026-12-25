@@ -346,27 +346,6 @@ def delete_playlist(db: DuckDBClient, playlist_uri: str) -> bool:
     return True
 
 
-def mark_track_in_review(db: DuckDBClient, track_uri: str) -> bool:
-    """Set status = 'in_review' on a track so it is excluded from future games.
-
-    Args:
-        db: Active DuckDB client.
-        track_uri: Spotify URI of the track (``track_uri`` in ``raw.tracks``).
-
-    Returns:
-        True if the track existed and was updated; False if not found.
-    """
-    row = db.connection.execute(
-        "SELECT id FROM raw.tracks WHERE track_uri = ?", [track_uri]
-    ).fetchone()
-    if row is None:
-        return False
-    db.connection.execute(
-        "UPDATE raw.tracks SET status = 'in_review' WHERE track_uri = ?", [track_uri]
-    )
-    return True
-
-
 # ─── Helpers ───────────────────────────────────────────────────────────────
 
 

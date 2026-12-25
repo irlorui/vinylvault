@@ -1,4 +1,4 @@
-"""ETL pipeline orchestrator: fetch → enrich → transform → upsert → delete."""
+"""ETL pipeline orchestrator: fetch → enrich → transform → upsert → delete → replay."""
 
 import logging
 from datetime import datetime, timezone
@@ -10,6 +10,7 @@ from src.analytics.queries import delete_track
 from src.backend.spotify import fetch_all_tracks_enriched, get_playlist_name
 from src.etl.db import DuckDBClient
 from src.etl.enricher import enrich_genres
+from src.etl.reported_songs import apply_reported_songs
 from src.etl.transformer import transform_tracks
 from src.utils.csv_reader import read_column
 
@@ -83,12 +84,15 @@ def run_etl(
     db: DuckDBClient,
     status: dict,
     songs_to_delete_csv: Path | None = None,
+    reported_songs_sql: Path | None = None,
 ) -> None:
     """Run the full ETL pipeline for a list of playlist URIs.
 
     Mutates `status` in-place so GET /api/etl/status reflects live progress.
     After upserting tracks, hard-deletes any track URIs listed in
     `songs_to_delete_csv` (track_uri column). Missing file is silently skipped.
+    As the last step, replays `reported_songs_sql` in one transaction so player
+    reports survive the upsert; a failure there ends the run with status `error`.
     """
     db.run_migrations()
 
@@ -217,6 +221,8 @@ def run_etl(
                 _replace_playlist_tracks(db, playlist_uri, tracks)
 
         _delete_songs_from_csv(db, songs_to_delete_csv)
+        if reported_songs_sql is not None:
+            apply_reported_songs(db, reported_songs_sql)
 
         status.update({"status": "done", "finished_at": datetime.now(timezone.utc)})
         logger.info("ETL complete: %d tracks upserted", status["tracks_upserted"])

@@ -66,7 +66,8 @@ src/
     spotify.py     # spotipy client, get_random_track, play/pause/resume
     main.py        # FastAPI app + static file serving; loads tracks from DuckDB at startup
   etl/
-    pipeline.py    # ETL orchestrator: fetch → enrich → transform → upsert
+    pipeline.py    # ETL orchestrator: fetch → enrich → transform → upsert → delete → replay reports
+    reported_songs.py # records player reports in reported_songs.sql and replays them
     db.py          # DuckDBClient wrapper + migrations runner
     enricher.py    # genre enrichment via batched sp.artists() calls
     transformer.py # Spotify dicts → DB rows and DB rows → game format
@@ -85,9 +86,11 @@ data/
   exe/
     vinylvault.duckdb  # production DuckDB database (gitignored)
     playlists.csv      # playlist IDs used by make etl / make migrate
+    reported_songs.sql # songs reported by players, replayed by the ETL (gitignored)
   dev/
     vinylvault.duckdb  # dev DuckDB database (gitignored)
     playlists.csv      # playlist IDs used by make dev-etl / make dev-migrate
+    reported_songs.sql # same, for the dev database (gitignored)
 docs/              # documentation
 ```
 

@@ -1,6 +1,13 @@
 """Pydantic response models for the VinylVault API."""
 
-from pydantic import BaseModel, Field, field_validator
+from datetime import datetime, timezone
+
+from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
+from pydantic_core import PydanticCustomError
+
+from src.etl.reported_songs import ReportAction
+
+_EARLIEST_REPORT_YEAR = 1900
 
 
 class TrackResponse(BaseModel):
@@ -73,3 +80,39 @@ class InitPlayersRequest(BaseModel):
         if any(not name for name in v):
             raise ValueError("Player names must not be empty.")
         return v
+
+
+class ReportSongRequest(BaseModel):
+    """Request body for POST /api/songs/{track_uri}/report."""
+
+    action: ReportAction
+    year: StrictInt | None = None
+
+    @field_validator("year", mode="before")
+    @classmethod
+    def validate_year_type(cls, v: object) -> object:
+        """Reject strings, decimals and booleans with a readable message."""
+        if v is not None and type(v) is not int:
+            raise PydanticCustomError("year_type", "Year must be a whole number.")
+        return v
+
+    @model_validator(mode="after")
+    def validate_year_for_action(self) -> "ReportSongRequest":
+        """Require a year from 1900 to now for ``correct``, and none otherwise."""
+        if self.action != "correct":
+            if self.year is not None:
+                raise PydanticCustomError(
+                    "year_not_allowed",
+                    "A year can only be sent when correcting a song.",
+                )
+            return self
+        if self.year is None:
+            raise PydanticCustomError("year_missing", "Enter the correct year.")
+        current_year = datetime.now(timezone.utc).year
+        if not _EARLIEST_REPORT_YEAR <= self.year <= current_year:
+            raise PydanticCustomError(
+                "year_range",
+                "Year must be between {earliest} and {latest}.",
+                {"earliest": _EARLIEST_REPORT_YEAR, "latest": current_year},
+            )
+        return self

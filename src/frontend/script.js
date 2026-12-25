@@ -7,12 +7,42 @@ const PLAY = Object.freeze({
   IDLE: 'idle', PLAYING: 'playing', PAUSED: 'paused',
 });
 
+const REPORT_STEP = Object.freeze({
+  CHOOSE: 'choose', CONFIRM: 'confirm', DONE: 'done',
+});
+
+const REPORT_ACTION = Object.freeze({
+  CORRECT: 'correct', DELETE: 'delete', REVIEW: 'review',
+});
+
+const REPORT_SOURCE = Object.freeze({
+  WRONG: 'wrong', CORRECT: 'correct',
+});
+
+const MIN_REPORT_YEAR = 1900;
+
 // ─── API client ────────────────────────────────────────────────────────────
 
 const api = {
+  /**
+   * Builds an Error from a failed response. FastAPI sends `detail` as a string,
+   * or as a list of {msg} objects for 422 validation errors.
+   * @param {Response} res - A non-ok fetch response.
+   * @returns {Promise<Error>} Error with a readable message.
+   */
+  async _error(res) {
+    let { detail } = (await res.json().catch(() => null)) ?? {};
+    if (Array.isArray(detail)) {
+      detail = detail
+        .map(d => String(d?.msg ?? '').replace(/^Value error, /, ''))
+        .filter(Boolean)
+        .join('. ');
+    }
+    return new Error(detail || 'Request failed.');
+  },
   async _get(path) {
     const res = await fetch(path);
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
+    if (!res.ok) throw await api._error(res);
     return res.json();
   },
   async _post(path, body = null) {
@@ -20,12 +50,12 @@ const api = {
       method: 'POST',
       ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
     });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
+    if (!res.ok) throw await api._error(res);
     return res.json().catch(() => null);
   },
   async _put(path) {
     const res = await fetch(path, { method: 'PUT' });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
+    if (!res.ok) throw await api._error(res);
     return res.json().catch(() => null);
   },
   referenceYear: () => api._get('/api/reference-year'),
@@ -33,7 +63,7 @@ const api = {
   nextTurn:      () => api._post('/api/turn/next'),
   addScore:      () => api._post('/api/score/add'),
   removeScore:   () => api._post('/api/score/remove'),
-  reportSong:    (trackUri) => api._post(`/api/songs/${encodeURIComponent(trackUri)}/report`),
+  reportSong:    (trackUri, body) => api._post(`/api/songs/${encodeURIComponent(trackUri)}/report`, body),
   addWildcard:   () => api._post('/api/wildcard/add'),
   useWildcard:   () => api._post('/api/wildcard/use'),
   getSong:    () => api._get('/api/song'),
@@ -56,6 +86,7 @@ const game = {
   placedAtIndex: null,
   playState: PLAY.IDLE,
   showAddWildcard: false,
+  report: null,             // open report dialog state, see openReport()
   winScore: parseInt(document.getElementById('win-score-select').value, 10), // read before DOM refs freeze
 };
 
@@ -101,9 +132,21 @@ const btnReportCard          = document.getElementById('btn-report-card');
 const reportConfirmPopup     = document.getElementById('report-confirm-popup');
 const btnReportConfirmYes    = document.getElementById('btn-report-confirm-yes');
 const btnReportConfirmNo     = document.getElementById('btn-report-confirm-no');
-
-/** Callback stored when a report button is clicked; executed when the user confirms. */
-let pendingReportAction = null;
+const reportSteps            = reportConfirmPopup.querySelectorAll('[data-report-step]');
+const reportTrackName        = document.getElementById('report-track-name');
+const reportTrackArtist      = document.getElementById('report-track-artist');
+const reportTrackYear        = document.getElementById('report-track-year');
+const reportYearForm         = document.getElementById('report-year-form');
+const reportYearInput        = document.getElementById('report-year-input');
+const reportYearError        = document.getElementById('report-year-error');
+const btnReportCorrect       = document.getElementById('btn-report-correct');
+const btnReportDelete        = document.getElementById('btn-report-delete');
+const btnReportReview        = document.getElementById('btn-report-review');
+const btnReportCancel        = document.getElementById('btn-report-cancel');
+const reportConfirmMessage   = document.getElementById('report-confirm-subtext');
+const reportDoneMessage      = document.getElementById('report-done-message');
+const btnReportContinue      = document.getElementById('btn-report-continue');
+const reportError            = document.getElementById('report-error');
 
 // ─── Config ────────────────────────────────────────────────────────────────
 
@@ -339,8 +382,9 @@ function resetGame() {
   gameScreen.classList.add('hidden');
   winScreen.classList.add('hidden');
   wrongPopup.classList.add('hidden');
-  reportConfirmPopup.classList.add('hidden');
-  pendingReportAction = null;
+  game.report = null;
+  reportYearForm.reset();
+  renderReport();
   startScreen.classList.remove('hidden');
   btnStart.disabled = !deviceSelect.value;
   btnCatalog.disabled = !deviceSelect.value;
@@ -426,100 +470,301 @@ btnWrongCont.addEventListener('click', async () => {
   }
 });
 
-// ─── WRONG REPORT ──────────────────────────────────────────────────────────
+// ─── REPORT ────────────────────────────────────────────────────────────────
+
+/**
+ * Opens the report dialog for a track. Shared by both report buttons.
+ * @param {string} source - REPORT_SOURCE value: which card is being reported.
+ * @param {{track_id: string, name: string, artist: string, year: (number|string)}} track
+ */
+function openReport(source, track) {
+  hideError();
+  reportYearForm.reset();
+  game.report = {
+    source,
+    trackId: track.track_id,
+    name: track.name,
+    artist: track.artist,
+    year: parseInt(track.year, 10),
+    maxYear: new Date().getFullYear(),
+    step: REPORT_STEP.CHOOSE,
+    action: null,
+    newYear: null,
+    yearError: '',
+    error: '',
+    busy: false,
+    scoreOwed: false, // the point of a correct card still has to be taken back
+  };
+  render();
+  reportYearInput.focus();
+}
+
+/** Closes the dialog without side effects and returns focus to its opener. */
+function cancelReport() {
+  if (!game.report || game.report.busy || game.report.step === REPORT_STEP.DONE) return;
+  const opener = game.report.source === REPORT_SOURCE.WRONG ? btnWrongReport : btnReportCard;
+  game.report = null;
+  render();
+  opener.focus();
+}
+
+/**
+ * Moves the dialog to the confirmation step for the chosen action.
+ * @param {string} action - REPORT_ACTION value.
+ */
+function askReportConfirmation(action) {
+  Object.assign(game.report, { action, step: REPORT_STEP.CONFIRM, yearError: '', error: '' });
+  render();
+  // Deleting is irreversible, so the safe choice gets focus.
+  (action === REPORT_ACTION.DELETE ? btnReportConfirmNo : btnReportConfirmYes).focus();
+}
+
+/**
+ * Validates the year typed in the dialog.
+ * @param {string} value - Raw input value ("" when the browser cannot parse it).
+ * @returns {string} Error message, or "" if the year is valid.
+ */
+function validateReportYear(value) {
+  const { year, maxYear } = game.report;
+  if (!/^\d{4}$/.test(value)) return 'Enter a four-digit year.';
+  const newYear = Number(value);
+  if (newYear < MIN_REPORT_YEAR || newYear > maxYear) {
+    return `Year must be between ${MIN_REPORT_YEAR} and ${maxYear}.`;
+  }
+  if (newYear === year) return `${year} is already the year of this song.`;
+  return '';
+}
+
+/**
+ * Sends the confirmed report, then applies its effect on the game.
+ * Moving to the DONE step on success guarantees it is never sent twice.
+ */
+async function submitReport() {
+  const report = game.report;
+  if (!report || report.busy || report.step !== REPORT_STEP.CONFIRM) return;
+  Object.assign(report, { busy: true, error: '' });
+  render();
+
+  const body = { action: report.action };
+  if (report.action === REPORT_ACTION.CORRECT) body.year = report.newYear;
+
+  try {
+    await api.reportSong(report.trackId, body);
+  } catch (e) {
+    if (game.report !== report) return;
+    Object.assign(report, { busy: false, error: e.message });
+    render();
+    btnReportConfirmNo.focus();
+    return;
+  }
+  if (game.report !== report) return;
+
+  report.step = REPORT_STEP.DONE;
+  discardReportedCard(report);
+  render();
+
+  if (game.playState === PLAY.PLAYING) {
+    await api.pause().catch(e => { report.error = e.message; });
+    game.playState = PLAY.IDLE;
+  }
+  if (report.scoreOwed) {
+    await takeBackPoint(report).catch(e => {
+      report.error = `The point could not be removed yet: ${e.message}`;
+    });
+  }
+  if (game.report !== report) return;
+  report.busy = false;
+  render();
+  btnReportContinue.focus();
+}
+
+/**
+ * Removes the reported card from play. The turn does not advance, and the
+ * game is left in STARTED so NEW SONG works even if drawing a song fails.
+ * @param {Object} report - The report dialog state.
+ */
+function discardReportedCard(report) {
+  if (report.source === REPORT_SOURCE.WRONG) {
+    wrongPopup.classList.add('hidden');
+  } else {
+    const { timeline } = currentPlayer();
+    const idx = timeline.findLastIndex(c => !c.isReference && c.track_id === report.trackId);
+    if (idx !== -1) timeline.splice(idx, 1);
+    report.scoreOwed = true;
+  }
+  game.currentTrack = null;
+  game.lastRevealedTrackId = null;
+  game.placedAtIndex = null;
+  game.awaitingNextTurn = false;
+  game.showAddWildcard = false;
+  game.phase = PHASE.STARTED;
+}
+
+/** Takes back the point earned by a reported card. Wildcards are kept. */
+async function takeBackPoint(report) {
+  const data = await api.removeScore();
+  if (game.report !== report) return;
+  syncPlayersFromResponse(data);
+  report.scoreOwed = false;
+}
+
+/** Draws the next song for the same player and closes the dialog. */
+async function continueAfterReport() {
+  const report = game.report;
+  if (!report || report.busy || report.step !== REPORT_STEP.DONE) return;
+  report.busy = true;
+  render();
+
+  const failures = [];
+  if (report.scoreOwed) {
+    await takeBackPoint(report).catch(e => failures.push(`The point could not be removed: ${e.message}`));
+  }
+  let track = null;
+  try {
+    track = await api.getSong();
+  } catch (e) {
+    failures.push(e.message);
+  }
+  if (game.report !== report) return;
+
+  game.report = null;
+  if (track) {
+    game.currentTrack = track;
+    game.phase = PHASE.PLACING;
+    game.playState = PLAY.IDLE;
+  }
+  render();
+  if (failures.length) showError(failures.join(' '));
+  (track ? btnPlayPause : btnNewSong).focus();
+}
+
+/** Re-renders the report dialog from game.report. */
+function renderReport() {
+  const report = game.report;
+  reportConfirmPopup.classList.toggle('hidden', !report);
+
+  const step = report?.step ?? REPORT_STEP.CHOOSE;
+  reportSteps.forEach(el => el.classList.toggle('hidden', el.dataset.reportStep !== step));
+  reportConfirmPopup.setAttribute('aria-labelledby', `report-${step}-heading`);
+  const describedBy = {
+    [REPORT_STEP.CHOOSE]: 'report-choose-track',
+    [REPORT_STEP.CONFIRM]: reportConfirmMessage.id,
+    [REPORT_STEP.DONE]: reportDoneMessage.id,
+  };
+  reportConfirmPopup.setAttribute('aria-describedby', describedBy[step]);
+
+  setText(reportYearError, report?.yearError ?? '');
+  reportYearError.classList.toggle('hidden', !report?.yearError);
+  reportYearInput.setAttribute('aria-invalid', String(Boolean(report?.yearError)));
+  if (report?.yearError) reportYearInput.setAttribute('aria-describedby', reportYearError.id);
+  else reportYearInput.removeAttribute('aria-describedby');
+
+  setText(reportError, report?.error ?? '');
+  reportError.classList.toggle('hidden', !report?.error);
+
+  reportConfirmPopup.querySelectorAll('button, input').forEach(el => {
+    el.disabled = Boolean(report?.busy);
+  });
+  if (!report) return;
+
+  reportTrackName.textContent = report.name;
+  reportTrackArtist.textContent = report.artist;
+  reportTrackYear.textContent = report.year;
+  reportYearInput.max = report.maxYear;
+
+  const title = document.createElement('em');
+  title.textContent = report.name;
+  const pointNote = report.source === REPORT_SOURCE.CORRECT ? ' You will lose the point for this card.' : '';
+
+  if (step === REPORT_STEP.CONFIRM) {
+    const parts = {
+      [REPORT_ACTION.CORRECT]: ['Change the year of ', title, ` from ${report.year} to ${report.newYear}?`],
+      [REPORT_ACTION.DELETE]: ['Delete ', title, '? It will be removed from your song library.'],
+      [REPORT_ACTION.REVIEW]: ['Report ', title, ' for later review? It will not be played until reviewed.'],
+    }[report.action];
+    reportConfirmMessage.replaceChildren(...parts, pointNote);
+  } else if (step === REPORT_STEP.DONE) {
+    const parts = {
+      [REPORT_ACTION.CORRECT]: [`Year changed to ${report.newYear}. The song can appear in future games.`],
+      [REPORT_ACTION.DELETE]: [title, ' was deleted.'],
+      [REPORT_ACTION.REVIEW]: [title, ' was reported for later review.'],
+    }[report.action];
+    reportDoneMessage.replaceChildren(...parts);
+  }
+}
 
 btnWrongReport.addEventListener('click', () => {
-  pendingReportAction = async () => {
-    btnWrongReport.disabled = true;
-    btnWrongCont.disabled = true;
-    hideError();
-    try {
-      const trackUri = game.currentTrack.track_id;
-      await api.reportSong(trackUri);
-      if (game.playState === PLAY.PLAYING) {
-        await api.pause();
-        game.playState = PLAY.IDLE;
-      }
-      // Same player gets a new card — do NOT advance turn
-      game.currentTrack = await api.getSong();
-      game.phase = PHASE.PLACING;
-      game.placedAtIndex = null;
-      game.showAddWildcard = false;
-      wrongPopup.classList.add('hidden');
-      render();
-    } catch (e) {
-      showError(e.message);
-    } finally {
-      btnWrongReport.disabled = false;
-      btnWrongCont.disabled = false;
-    }
-  };
-  reportConfirmPopup.classList.remove('hidden');
-  btnReportConfirmYes.focus();
+  if (game.currentTrack) openReport(REPORT_SOURCE.WRONG, game.currentTrack);
 });
-
-// ─── REPORT CARD (after correct reveal) ────────────────────────────────────
 
 btnReportCard.addEventListener('click', () => {
-  pendingReportAction = async () => {
-    btnReportCard.disabled = true;
-    hideError();
-    try {
-      const trackUri = game.lastRevealedTrackId;
-      // Reverse score and report track in parallel
-      const [data] = await Promise.all([
-        api.removeScore(),
-        api.reportSong(trackUri),
-      ]);
-      syncPlayersFromResponse(data);
-
-      // Remove the reported card from the current player's timeline
-      const cp = currentPlayer();
-      const lastIdx = cp.timeline.findLastIndex(c => !c.isReference && c.track_id === trackUri);
-      if (lastIdx !== -1) cp.timeline.splice(lastIdx, 1);
-
-      game.awaitingNextTurn = false;
-      game.lastRevealedTrackId = null;
-      game.showAddWildcard = false;
-      if (game.playState === PLAY.PLAYING) {
-        await api.pause();
-        game.playState = PLAY.IDLE;
-      }
-      // Same player gets a new card — do NOT advance turn
-      game.currentTrack = await api.getSong();
-      game.phase = PHASE.PLACING;
-      game.placedAtIndex = null;
-      render();
-    } catch (e) {
-      showError(e.message);
-    } finally {
-      btnReportCard.disabled = false;
-    }
-  };
-  reportConfirmPopup.classList.remove('hidden');
-  btnReportConfirmYes.focus();
+  const card = currentPlayer()?.timeline.findLast(
+    c => !c.isReference && c.track_id === game.lastRevealedTrackId,
+  );
+  if (card) openReport(REPORT_SOURCE.CORRECT, card);
 });
 
-// ─── REPORT CONFIRM ────────────────────────────────────────────────────────
-
-btnReportConfirmYes.addEventListener('click', async () => {
-  reportConfirmPopup.classList.add('hidden');
-  if (pendingReportAction) {
-    const fn = pendingReportAction;
-    pendingReportAction = null;
-    await fn();
+reportYearForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const report = game.report;
+  if (!report || report.busy) return;
+  const value = reportYearInput.value;
+  report.yearError = validateReportYear(value);
+  if (report.yearError) {
+    render();
+    reportYearInput.focus();
+    return;
   }
+  report.newYear = Number(value);
+  askReportConfirmation(REPORT_ACTION.CORRECT);
 });
+
+reportYearInput.addEventListener('input', () => {
+  if (!game.report?.yearError) return;
+  game.report.yearError = '';
+  render();
+});
+
+btnReportDelete.addEventListener('click', () => askReportConfirmation(REPORT_ACTION.DELETE));
+btnReportReview.addEventListener('click', () => askReportConfirmation(REPORT_ACTION.REVIEW));
+btnReportCancel.addEventListener('click', cancelReport);
+btnReportConfirmYes.addEventListener('click', submitReport);
+btnReportContinue.addEventListener('click', continueAfterReport);
 
 btnReportConfirmNo.addEventListener('click', () => {
-  reportConfirmPopup.classList.add('hidden');
-  pendingReportAction = null;
+  const { action } = game.report;
+  Object.assign(game.report, { step: REPORT_STEP.CHOOSE, error: '' });
+  render();
+  ({
+    [REPORT_ACTION.CORRECT]: reportYearInput,
+    [REPORT_ACTION.DELETE]: btnReportDelete,
+    [REPORT_ACTION.REVIEW]: btnReportReview,
+  })[action].focus();
+});
+
+// Escape cancels; Tab stays inside the open dialog.
+document.addEventListener('keydown', (e) => {
+  if (!game.report) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    cancelReport();
+  } else if (e.key === 'Tab') {
+    const items = Array.from(reportConfirmPopup.querySelectorAll('input, button'))
+      .filter(el => !el.disabled && el.offsetParent !== null);
+    e.preventDefault();
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement);
+    let next = idx + (e.shiftKey ? -1 : 1);
+    if (idx === -1) next = e.shiftKey ? items.length - 1 : 0;
+    items[(next + items.length) % items.length].focus();
+  }
 });
 
 // ─── NEXT TURN ─────────────────────────────────────────────────────────────
 
 btnNextTurn.addEventListener('click', async () => {
   btnNextTurn.disabled = true;
+  btnReportCard.disabled = true;
   hideError();
   try {
     if (game.playState === PLAY.PLAYING) {
@@ -541,6 +786,7 @@ btnNextTurn.addEventListener('click', async () => {
     showError(e.message);
   } finally {
     btnNextTurn.disabled = false;
+    btnReportCard.disabled = false;
   }
 });
 
@@ -575,6 +821,7 @@ function render() {
   renderScore();
   wildcardCount.textContent = currentPlayer()?.wildcards ?? 0;
   updateUI();
+  renderReport();
 }
 
 /**
@@ -803,6 +1050,11 @@ async function loadDevices() {
   } catch {
     showError('Could not load Spotify devices.');
   }
+}
+
+/** Sets text only when it changes, so live regions are not re-announced. */
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
 }
 
 function showError(msg) {

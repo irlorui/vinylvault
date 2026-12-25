@@ -1,6 +1,7 @@
 """Load environment configuration for Spotify credentials."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,6 +22,11 @@ class Settings(BaseSettings):
     duckdb_filepath: str = Field(default="data/exe/vinylvault.duckdb")
     playlist_csv_filepath: str = Field(default="data/exe/playlists.csv")
     songs_to_delete_csv_filepath: str = Field(default="data/songs_to_delete.csv")
+
+    @property
+    def reported_songs_sql_path(self) -> Path:
+        """Path of the reported-songs script, kept next to the database in use."""
+        return Path(self.duckdb_filepath).with_name("reported_songs.sql")
 
     def playlist_id_list(self) -> list[str]:
         """Return playlist IDs as a list, split from the comma-separated string."""

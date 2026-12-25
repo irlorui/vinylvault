@@ -1,12 +1,16 @@
 """API endpoint tests for all VinylVault routes."""
 
-from datetime import datetime
+from copy import deepcopy
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
+import duckdb
+import pytest
 from fastapi.testclient import TestClient
 from spotipy.exceptions import SpotifyException
 
 from src.backend.main import app
+from src.etl.db import DuckDBClient
 from tests.conftest import (
     _SAMPLE_DB_PLAYLISTS,
     _SAMPLE_DB_ROWS,
@@ -807,3 +811,151 @@ def test_delete_playlist_orphaned_played_ids_discarded(client):
     with patch("src.backend.main.delete_playlist", return_value=True):
         client.delete(f"/api/playlists/{SAMPLE_PLAYLIST_ID}")
     assert client.app.state.played_ids == set()
+
+
+# ─── POST /api/songs/{track_uri}/report ──────────────────────────────────────
+
+_REPORT_URL = "/api/songs/track1/report"
+
+
+@pytest.fixture
+def mock_record():
+    """Replace record_report so no database or script is touched."""
+    with patch("src.backend.main.record_report", return_value=True) as mock:
+        yield mock
+
+
+@pytest.fixture
+def cached_client(client):
+    """Client whose two caches hold separate dicts for every track."""
+    state = client.app.state
+    state.tracks = deepcopy(state.tracks)
+    state.tracks_by_playlist = {
+        SAMPLE_PLAYLIST_ID: deepcopy(state.tracks),
+        "other": deepcopy(state.tracks),
+    }
+    state.played_ids = {"track1"}
+    state.filtered_track_ids = {"track1", "track2"}
+    return client
+
+
+def _cached_lists(client):
+    state = client.app.state
+    return [state.tracks, *state.tracks_by_playlist.values()]
+
+
+def _current_year():
+    return datetime.now(timezone.utc).year
+
+
+@pytest.mark.parametrize(
+    "year", [1899, _current_year() + 1, 1975.5, 1975.0, "1975", "abc", True, None]
+)
+def test_report_correct_rejects_invalid_year(client, mock_record, year):
+    res = client.post(_REPORT_URL, json={"action": "correct", "year": year})
+    assert res.status_code == 422
+    assert "ear" in res.json()["detail"][0]["msg"]
+    mock_record.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"action": "correct"},
+        {"action": "delete", "year": 1975},
+        {"action": "review", "year": 1975},
+        {"action": "archive"},
+        {},
+    ],
+)
+def test_report_rejects_invalid_body(client, mock_record, body):
+    res = client.post(_REPORT_URL, json=body)
+    assert res.status_code == 422
+    mock_record.assert_not_called()
+
+
+@pytest.mark.parametrize("year", [1900, _current_year()])
+def test_report_correct_accepts_boundary_years(client, mock_record, year):
+    res = client.post(_REPORT_URL, json={"action": "correct", "year": year})
+    assert res.status_code == 204
+    assert mock_record.call_args.args[2:] == ("track1", "correct", year)
+
+
+def test_report_correct_updates_every_cache(cached_client, mock_record):
+    res = cached_client.post(_REPORT_URL, json={"action": "correct", "year": 1969})
+    assert res.status_code == 204
+    for tracks in _cached_lists(cached_client):
+        dates = {t["id"]: t["album"]["release_date"] for t in tracks}
+        assert dates == {"track1": "1969-01-01", "track2": "1991-01-01"}
+    assert cached_client.app.state.played_ids == {"track1"}
+    assert cached_client.app.state.filtered_track_ids == {"track1", "track2"}
+
+    cached_client.app.state.played_ids = {"track2"}
+    assert cached_client.get("/api/song").json()["year"] == "1969"
+
+
+@pytest.mark.parametrize("action", ["delete", "review"])
+def test_report_removes_track_from_every_cache(cached_client, mock_record, action):
+    res = cached_client.post(_REPORT_URL, json={"action": action})
+    assert res.status_code == 204
+    for tracks in _cached_lists(cached_client):
+        assert [t["id"] for t in tracks] == ["track2"]
+    assert cached_client.app.state.played_ids == set()
+    assert cached_client.app.state.filtered_track_ids == {"track2"}
+
+
+def test_report_returns_404_for_unknown_track(cached_client, mock_record):
+    mock_record.return_value = False
+    res = cached_client.post(_REPORT_URL, json={"action": "delete"})
+    assert res.status_code == 404
+    assert all(len(tracks) == 2 for tracks in _cached_lists(cached_client))
+
+
+def test_report_returns_409_while_etl_runs(client, mock_record):
+    client.app.state.etl_status["status"] = "running"
+    res = client.post(_REPORT_URL, json={"action": "delete"})
+    assert res.status_code == 409
+    assert isinstance(res.json()["detail"], str)
+    mock_record.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (OSError("disk full"), 500),
+        (duckdb.Error("conflict"), 500),
+        (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad byte"), 500),
+        (ValueError("Unsafe track ID"), 422),
+    ],
+)
+def test_report_failure_keeps_caches(cached_client, mock_record, error, status):
+    mock_record.side_effect = error
+    res = cached_client.post(_REPORT_URL, json={"action": "delete"})
+    assert res.status_code == status
+    assert isinstance(res.json()["detail"], str)
+    assert all(len(tracks) == 2 for tracks in _cached_lists(cached_client))
+
+
+def test_report_writes_database_and_script(cached_client, tmp_path):
+    """The route, record_report, DuckDB and the script work together."""
+    db = DuckDBClient(database_path=":memory:")
+    db.run_migrations()
+    db.connection.execute(
+        "INSERT INTO raw.tracks (id, track_uri, name, release_year)"
+        " VALUES (1, 'track1', 'Bohemian Rhapsody', 1994)"
+    )
+    script = tmp_path / "reported_songs.sql"
+    with (
+        patch("src.backend.main.get_db_client", return_value=db),
+        patch("src.backend.main.get_settings") as settings,
+    ):
+        settings.return_value.reported_songs_sql_path = script
+        res = cached_client.post(_REPORT_URL, json={"action": "correct", "year": 1975})
+
+    assert res.status_code == 204
+    row = db.connection.execute(
+        "SELECT release_year, status FROM raw.tracks WHERE track_uri = 'track1'"
+    ).fetchone()
+    db.close()
+    assert row == (1975, "reviewed")
+    assert "release_year = 1975" in script.read_text("utf-8")
