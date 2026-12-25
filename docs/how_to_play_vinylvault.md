@@ -16,6 +16,7 @@ Before starting, click **CONFIG** to customise the game:
 | **Device** | The Spotify device that will play the music. You can choose between all devices where you are logged in on Spotify and it is open and active. | — |
 | **Points to win** | How many correct placements are needed to win. | 10 |
 | **Players** | Number of players in this game (1–4). Adding players creates a name field for each one. | 1 |
+| **Lightning rounds** | Turns [lightning rounds](#-lightning-rounds) on or off. They need 2 or more players. | On |
 | **Player names** | Display name for each player, shown in the game header. | Player 1, Player 2, … |
 
 > 💡 You must select a device before START becomes available.
@@ -182,6 +183,25 @@ SKIP is greyed out when the current player's wildcard count is zero.
 
 ---
 
+## ⚡ Lightning rounds
+
+With 2 or more players, a lightning round can start after everyone has had a turn (25% chance each time, with no limit per game). All players guess the **exact year** of the same song.
+
+1. A popup announces the round and shows the **guessing order**, which is random every time. Click **START**.
+2. Click **PLAY** to hear the song. In order, each player types a year and confirms it. Two players can't guess the same year.
+3. When everyone has guessed, click **SUBMIT** to reveal the song.
+
+- 🟢 **Someone guessed the exact year.** They score a point and the card joins their timeline. This can win them the game!
+- 🔴 **Nobody guessed it.** Nobody scores.
+
+Click **CONTINUE** to go back to the normal turns.
+
+If something is wrong with the song, click **REPORT SONG** before continuing (see [Reporting a song](#-reporting-a-song)). Nobody scores, and a new lightning round starts right away with another song.
+
+> 💡 Wildcards can't be earned or spent during a lightning round. You can turn lightning rounds off in **CONFIG**.
+
+---
+
 ## 🔄 Full game flow
 
 ```mermaid
@@ -201,7 +221,14 @@ flowchart TD
 
     options -->|"NEXT TURN"| next["Next player's turn"]
     wrong -->|"NEXT TURN"| next
-    next -->|"new song"| drawn
+    next --> lightning{"Everyone had a turn and<br/>a lightning round starts?"}
+    lightning -->|"no: new song"| drawn
+    lightning -->|"yes"| guess["⚡ All players guess<br/>the exact year"]
+    guess -->|"SUBMIT"| result["Song revealed<br/>exact guess: card and score + 1"]
+    result -->|"CONTINUE"| lwin{"Points to win reached?"}
+    lwin -->|"yes"| won
+    lwin -->|"no: new song"| drawn
+    result -->|"REPORT SONG: nobody scores"| guess
 
     options -->|"REPORT SONG"| report["Correct year, delete<br/>or report for later<br/>card and its point are removed"]
     wrong -->|"REPORT SONG"| report

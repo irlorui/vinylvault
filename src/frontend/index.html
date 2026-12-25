@@ -51,6 +51,14 @@
           </select>
         </div>
         <div class="config-row">
+          <label class="config-label" for="lightning-select">LIGHTNING ROUNDS</label>
+          <select id="lightning-select" aria-describedby="lightning-hint">
+            <option value="on" selected>On</option>
+            <option value="off">Off</option>
+          </select>
+          <span id="lightning-hint" class="config-hint">Needs 2 or more players</span>
+        </div>
+        <div class="config-row">
           <label class="config-label" for="player-count-select">PLAYERS</label>
           <select id="player-count-select">
             <option value="1" selected>1</option>
@@ -119,6 +127,43 @@
             <button id="btn-wrong-report" data-tooltip="Fix the year, delete the song or report it for later">REPORT SONG</button>
             <button id="btn-wrong-continue" data-tooltip="End your turn and draw the next song">NEXT TURN</button>
           </div>
+        </div>
+      </div>
+
+      <div id="lightning-popup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lightning-intro-heading">
+        <div id="lightning-card">
+          <section class="lightning-step" data-lightning-step="intro">
+            <h2 id="lightning-intro-heading" class="lightning-heading"><span aria-hidden="true">⚡</span> Lightning round!</h2>
+            <p id="lightning-rules" class="lightning-message">Everyone guesses the exact release year of the same song. No two players can pick the same year.</p>
+            <p class="config-label">GUESSING ORDER</p>
+            <ol id="lightning-order"></ol>
+            <button id="btn-lightning-start" class="btn-lightning-primary" type="button" aria-describedby="lightning-rules lightning-order">START</button>
+          </section>
+
+          <section class="lightning-step hidden" data-lightning-step="guess">
+            <h2 id="lightning-guess-heading" class="lightning-heading">Guess the year</h2>
+            <button id="btn-lightning-play" class="btn-report-secondary" type="button">PLAY</button>
+            <ol id="lightning-rows" class="lightning-list"></ol>
+            <p id="lightning-input-error" class="error hidden" role="alert"></p>
+            <button id="btn-lightning-submit" class="btn-lightning-primary" type="button" disabled>SUBMIT</button>
+          </section>
+
+          <section class="lightning-step hidden" data-lightning-step="result">
+            <h2 id="lightning-result-heading" class="lightning-heading">The answer</h2>
+            <div id="lightning-result-track" class="report-track">
+              <p id="lightning-track-name"></p>
+              <p id="lightning-track-artist"></p>
+              <p id="lightning-track-year"></p>
+            </div>
+            <ul id="lightning-results" class="lightning-list"></ul>
+            <p id="lightning-winner"></p>
+            <div class="report-actions">
+              <button id="btn-lightning-report" class="btn-report-danger" type="button">REPORT SONG</button>
+              <button id="btn-lightning-continue" class="btn-lightning-primary" type="button" aria-describedby="lightning-winner lightning-result-track">CONTINUE</button>
+            </div>
+          </section>
+
+          <p id="lightning-error" class="error hidden" role="alert"></p>
         </div>
       </div>
 

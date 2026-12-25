@@ -102,6 +102,41 @@ def test_score_add_targets_current_player(client):
     assert data["players"][1]["score"] == 3  # Bob: reset(1) + add + add
 
 
+def test_score_add_given_player_keeps_turn(client):
+    client.post("/api/players/init", json={"names": ["Alice", "Bob"]})
+    res = client.post("/api/score/add?player_index=1")
+    assert res.status_code == 200
+    data = res.json()
+    assert [p["score"] for p in data["players"]] == [1, 2]
+    assert data["current_player_index"] == 0
+
+
+def test_score_add_player_index_zero_when_other_is_current(client):
+    client.post("/api/players/init", json={"names": ["Alice", "Bob"]})
+    client.post("/api/turn/next")  # now Bob's turn
+    res = client.post("/api/score/add?player_index=0")
+    data = res.json()
+    assert [p["score"] for p in data["players"]] == [2, 1]
+    assert data["current_player_index"] == 1
+
+
+def test_score_add_unknown_player_returns_422(client):
+    client.post("/api/players/init", json={"names": ["Alice", "Bob"]})
+    res = client.post("/api/score/add?player_index=2")
+    assert res.status_code == 422
+    assert res.json()["detail"] == "Player not found."
+    players = client.post("/api/turn/next").json()["players"]
+    assert [p["score"] for p in players] == [1, 1]
+
+
+def test_score_add_negative_player_index_returns_422(client):
+    client.post("/api/players/init", json={"names": ["Alice", "Bob"]})
+    res = client.post("/api/score/add?player_index=-1")
+    assert res.status_code == 422
+    players = client.post("/api/turn/next").json()["players"]
+    assert [p["score"] for p in players] == [1, 1]
+
+
 # ─── GET /api/song ───────────────────────────────────────────────────────────
 
 

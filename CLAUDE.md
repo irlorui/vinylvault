@@ -112,7 +112,7 @@ docs/
 | `POST` | `/api/players/init` | Initialise 1–4 named players, reset all state → `PlayersResponse` |
 | `POST` | `/api/game/filter` | Store analytics-derived track filter for `GET /api/song` (204; body: `GameFilterRequest`) |
 | `POST` | `/api/turn/next` | Advance to next player → `PlayersResponse` |
-| `POST` | `/api/score/add` | Add 1 point for current player → `PlayersResponse` |
+| `POST` | `/api/score/add` | Add 1 point for current player, or for `?player_index=` (422 if unknown) → `PlayersResponse` |
 | `POST` | `/api/score/remove` | Subtract 1 point from current player (floored at 1) → `PlayersResponse` |
 | `POST` | `/api/songs/{track_uri:path}/report` | Correct year, delete or flag a song (204; body: `ReportSongRequest`; 409 while ETL runs) |
 | `POST` | `/api/wildcard/add` | Award 1 wildcard to current player → `PlayersResponse` |
@@ -135,6 +135,7 @@ docs/
 idle → started → placing → placed → started  (correct reveal → NEXT TURN or NEW SONG)
                                   → wrong → started  (wrong reveal: popup with NEXT TURN / REPORT SONG)
                           → won  (score reaches game.winScore)
+end of turn, back at player 0 → lightning → placing  (or → won)
 ```
 
 - **`idle`**: only START button shown
@@ -142,6 +143,7 @@ idle → started → placing → placed → started  (correct reveal → NEXT TU
 - **`placing`**: staging card (face-down, draggable) + drop zones in timeline
 - **`placed`**: card moved into timeline (still draggable to change position), REVEAL enabled
 - **`wrong`**: pending card animates red then disappears; wrong popup shown with the song's details
+- **`lightning`**: popup where all players guess the exact year of one song; normal controls hidden
 - **`won`**: full-screen congratulations overlay; PLAY AGAIN resets to `idle`
 
 `render()` calls `renderTimeline()` + `renderPlayers()` + `updateUI()` on every state change.
@@ -153,6 +155,8 @@ idle → started → placing → placed → started  (correct reveal → NEXT TU
 After a correct reveal the current player's turn doesn't end immediately — `game.awaitingNextTurn` blocks NEW SONG and shows NEXT TURN instead, giving the player time to claim +1 WILDCARD first. Wrong reveals show a popup; its NEXT TURN button advances the turn.
 
 Reporting (REPORT SONG, after a right or wrong card) opens a three-step dialog (`REPORT_STEP`: choose → confirm → done) driven by `game.report` and `renderReport()`. A successful report discards the card, takes back its point if it had scored, and lets the same player draw again.
+
+**Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): `advanceTurn()` rolls `LIGHTNING_PROBABILITY` when play returns to player 0. State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
 
 ## Frontend structure (script.js)
 
