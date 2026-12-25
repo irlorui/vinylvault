@@ -6,10 +6,12 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+import duckdb
 import spotipy
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import State
 
 from src.analytics.queries import (
     delete_playlist,
@@ -22,12 +24,14 @@ from src.analytics.routes import router as analytics_router
 from src.backend.config import get_settings
 from src.backend.models import (
     DeviceResponse,
+    EnvironmentResponse,
     GameFilterRequest,
     InitPlayersRequest,
     PlayersResponse,
     PlayerState,
     PlaylistInfo,
     ReferenceYearResponse,
+    ReportSongRequest,
     TrackResponse,
 )
 from src.backend.score import GamePlayers
@@ -48,6 +52,7 @@ from src.etl.models import (
     ImportPlaylistRequest,
 )
 from src.etl.pipeline import run_etl
+from src.etl.reported_songs import record_report
 from src.etl.transformer import db_row_to_game_track
 from src.utils.csv_reader import append_playlist_id
 
@@ -123,6 +128,30 @@ def _players_response(gp: GamePlayers) -> PlayersResponse:
     )
 
 
+# ─── Track cache helpers ───────────────────────────────────────────────────
+
+
+def _remove_from_caches(state: State, track_uri: str) -> None:
+    """Remove a track from every in-memory cache."""
+    state.tracks = [t for t in state.tracks if t["id"] != track_uri]
+    for pid, tracks in state.tracks_by_playlist.items():
+        state.tracks_by_playlist[pid] = [t for t in tracks if t["id"] != track_uri]
+    state.played_ids.discard(track_uri)
+    if state.filtered_track_ids is not None:
+        state.filtered_track_ids.discard(track_uri)
+
+
+def _set_cached_year(state: State, track_uri: str, year: int) -> None:
+    """Change a track's release year in every in-memory cache.
+
+    The per-playlist lists hold their own dicts for a track, so all are updated.
+    """
+    for tracks in (state.tracks, *state.tracks_by_playlist.values()):
+        for track in tracks:
+            if track["id"] == track_uri:
+                track["album"]["release_date"] = f"{year}-01-01"
+
+
 # ─── Dependency functions ──────────────────────────────────────────────────
 
 
@@ -152,6 +181,12 @@ def get_device_id(request: Request) -> str | None:
 
 
 # ─── Game routes ───────────────────────────────────────────────────────────
+
+
+@app.get("/api/environment", response_model=EnvironmentResponse)
+async def get_environment() -> EnvironmentResponse:
+    """Tell the frontend whether the dev database is in use."""
+    return EnvironmentResponse(is_dev=get_settings().is_dev)
 
 
 @app.get("/api/reference-year", response_model=ReferenceYearResponse)
@@ -206,10 +241,86 @@ async def next_turn(gp: GamePlayers = Depends(get_players)) -> PlayersResponse:
 
 
 @app.post("/api/score/add", response_model=PlayersResponse)
-async def add_score(gp: GamePlayers = Depends(get_players)) -> PlayersResponse:
-    """Add one point for the current player's correct placement."""
-    gp.current.score.add()
+async def add_score(
+    player_index: int | None = Query(
+        default=None,
+        ge=0,
+        description="Zero-based index of the player to score. Default: current.",
+    ),
+    gp: GamePlayers = Depends(get_players),
+) -> PlayersResponse:
+    """Add one point to a player's score without changing the turn.
+
+    Args:
+        player_index: Zero-based index of the player to score, or None for the
+            current player.
+        gp: Multi-player game state.
+
+    Returns:
+        The updated state of all players.
+
+    Raises:
+        HTTPException: 422 if there is no player at ``player_index``.
+    """
+    try:
+        player = gp.current if player_index is None else gp.get(player_index)
+    except IndexError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    player.score.add()
     return _players_response(gp)
+
+
+@app.post("/api/score/remove", response_model=PlayersResponse)
+async def remove_score(gp: GamePlayers = Depends(get_players)) -> PlayersResponse:
+    """Subtract one point from the current player's score (floored at 1)."""
+    gp.current.score.remove()
+    return _players_response(gp)
+
+
+@app.post("/api/songs/{track_uri:path}/report", status_code=204)
+async def report_song(
+    track_uri: str, body: ReportSongRequest, request: Request
+) -> None:
+    """Correct, delete or flag a reported song.
+
+    The change is saved to DuckDB and to the reported-songs script, which the
+    ETL replays. A corrected song stays in the game with its new year; a deleted
+    or flagged song is removed from all in-memory caches.
+
+    Returns 204 on success, 404 if the track does not exist, 409 while an ETL
+    run is in progress, 422 for invalid input and 500 if saving fails.
+    """
+    if request.app.state.etl_status["status"] == "running":
+        raise HTTPException(
+            status_code=409,
+            detail="An ETL run is in progress. Try again when it has finished.",
+        )
+    db = get_db_client()
+    try:
+        found = await run_in_threadpool(
+            record_report,
+            db,
+            get_settings().reported_songs_sql_path,
+            track_uri,
+            body.action,
+            body.year,
+        )
+    # UnicodeError (unreadable script) is a ValueError but not the caller's fault.
+    except (OSError, duckdb.Error, UnicodeError) as e:
+        logger.exception("Could not record report for track %s", track_uri)
+        raise HTTPException(
+            status_code=500,
+            detail="Could not save the report. Nothing was changed.",
+        ) from e
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    if not found:
+        raise HTTPException(status_code=404, detail="Track not found.")
+
+    if body.action == "correct":
+        _set_cached_year(request.app.state, track_uri, body.year)
+    else:
+        _remove_from_caches(request.app.state, track_uri)
 
 
 @app.get("/api/playlists", response_model=list[PlaylistInfo])
@@ -232,14 +343,7 @@ async def delete_song(track_uri: str, request: Request) -> None:
     found = await run_in_threadpool(delete_track, db, track_uri)
     if not found:
         raise HTTPException(status_code=404, detail="Track not found.")
-    request.app.state.tracks = [
-        t for t in request.app.state.tracks if t["id"] != track_uri
-    ]
-    for pid in request.app.state.tracks_by_playlist:
-        request.app.state.tracks_by_playlist[pid] = [
-            t for t in request.app.state.tracks_by_playlist[pid] if t["id"] != track_uri
-        ]
-    request.app.state.played_ids.discard(track_uri)
+    _remove_from_caches(request.app.state, track_uri)
 
 
 @app.delete("/api/playlists/{playlist_uri:path}", status_code=204)
@@ -378,7 +482,15 @@ async def run_etl_route(
             status_code=409, detail="An ETL run is already in progress."
         )
     db = get_db_client()
-    background_tasks.add_task(run_etl, body.playlist_uris, sp, db, status)
+    background_tasks.add_task(
+        run_etl,
+        body.playlist_uris,
+        sp,
+        db,
+        status,
+        Path(get_settings().songs_to_delete_csv_filepath),
+        get_settings().reported_songs_sql_path,
+    )
     return ETLStatusResponse(
         status="running",
         playlists_processed=0,
@@ -414,7 +526,15 @@ async def import_playlist(
         append_playlist_id, Path(get_settings().playlist_csv_filepath), playlist_id
     )
     db = get_db_client()
-    background_tasks.add_task(run_etl, req.playlist_uris, sp, db, status)
+    background_tasks.add_task(
+        run_etl,
+        req.playlist_uris,
+        sp,
+        db,
+        status,
+        Path(get_settings().songs_to_delete_csv_filepath),
+        get_settings().reported_songs_sql_path,
+    )
     return ETLStatusResponse(
         status="running",
         playlists_processed=0,

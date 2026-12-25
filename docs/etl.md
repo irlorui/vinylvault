@@ -10,7 +10,7 @@ VinylVault's ETL pipeline fetches track and artist metadata from the Spotify API
 
 ```bash
 make etl              # run ETL using data/playlists.csv
-make migrate          # apply DB migrations only (no playlist fetch)
+make migrate          # apply DB migrations and reported songs only (no playlist fetch)
 ```
 
 ### Via CLI
@@ -38,7 +38,7 @@ When no arguments are given, the CLI reads from `data/playlists.csv` (see [CSV f
 
 | Flag | Description |
 |------|-------------|
-| `--migrate` | Apply DB migrations only; skip all playlist processing |
+| `--migrate` | Apply DB migrations and `reported_songs.sql` only; skip all playlist processing |
 | `--csv PATH` | Use a different CSV file (default: `data/playlists.csv`) |
 
 ### Via HTTP API
@@ -73,6 +73,12 @@ For each playlist the pipeline runs the following phases in order:
                               6. Populate tracks_artists
                                           ↓
                               7. Replace playlist_tracks
+                                          ↓
+                              8. Delete songs_to_delete.csv entries
+                                          ↓
+                              9. Apply reported_songs.sql
+                                          ↓
+                             10. Remove duplicate songs
 ```
 
 ### 1. Skip check
@@ -97,7 +103,12 @@ After all playlists are fetched, unique artist IDs are batched into groups of 50
 
 ### 5. Transform + upsert tracks (`src/etl/transformer.py`)
 
-`transform_tracks` converts raw Spotify dicts to `raw.tracks` rows, deduplicating by track ID. Artists and genres are stored in separate linking tables, not in the tracks table.
+`transform_tracks` converts raw Spotify dicts to `raw.tracks` rows with two cleaning passes before upserting:
+
+- **Compilation filter** — `_is_compilation_album` checks the album name against a list of patterns (Greatest Hits, Best Of, Éxitos, year ranges like 1982–1994, etc.). Matching tracks are dropped entirely so their incorrect release year (the compilation's year, not the original) never enters the DB.
+- **Cross-ID deduplication** — tracks with the same lowercase title and artist set that appear under multiple Spotify IDs (e.g. a reissue) are merged, keeping the earliest release year.
+
+Artists and genres are stored in separate linking tables, not in the tracks table.
 
 ### 6. Populate tracks_artists
 
@@ -106,6 +117,49 @@ Resolves integer PKs for all tracks and artists, then bulk-inserts into `raw.tra
 ### 7. Replace playlist_tracks
 
 For each playlist, deletes existing `raw.playlist_tracks` rows and re-inserts them with the current track order (position index). Deduplicates tracks that appear multiple times in the same playlist (first occurrence wins).
+
+### 8. Delete `songs_to_delete.csv` entries (`src/etl/pipeline.py`)
+
+After all tracks are upserted, `_delete_songs_from_csv` reads `data/songs_to_delete.csv` (or the path configured via `SONGS_TO_DELETE_CSV_FILEPATH`). For each track URI listed in the `track_uri` column, it calls `delete_track()` from `src/analytics/queries.py` to hard-delete the row from DuckDB. This step runs unconditionally on every ETL run and silently skips if the file is missing or the column is absent.
+
+This provides a lightweight curation workflow: add unwanted track URIs to `data/songs_to_delete.csv` and they'll be permanently removed from the DB on the next ETL run.
+
+### 9. Apply reported songs (`src/etl/reported_songs.py`)
+
+When a player reports a song, the change is applied to DuckDB immediately and recorded in `reported_songs.sql`. The ETL replays that script after the upsert and deletion steps, because the upsert in step 5 would otherwise restore Spotify's year or re-insert a deleted song.
+
+- **Location:** the same folder as the database in use (`data/exe/` or `data/dev/`). It is created on the first report and gitignored, so every developer has their own.
+- **One entry per song:** reporting a song again replaces its entry.
+- **One transaction:** if any statement fails, none are applied and the ETL run ends with status `error`. Don't add `BEGIN`, `COMMIT` or `ROLLBACK` to the script; it is rejected if you do.
+- **Always runs:** also when every playlist was skipped, and on `make migrate`. A missing file is ignored.
+
+```sql
+-- song: 7CHi4DtfK4heMlQaudCuHK | correct | 2026-12-25 | Suspicious Minds — Elvis Presley
+UPDATE raw.tracks SET release_year = 1969, status = 'reviewed' WHERE track_uri = '7CHi4DtfK4heMlQaudCuHK';
+```
+
+| Action | Statements |
+|--------|------------|
+| `correct` | `UPDATE` of `release_year`, with `status = 'reviewed'` |
+| `review` | `UPDATE` with `status = 'in_review'` |
+| `delete` | `DELETE` from `raw.tracks_artists`, `raw.playlist_tracks` and `raw.tracks` |
+
+**Reviewing a song that was reported for later:** stop the server, then edit the song's entry in the script. Set `status = 'reviewed'`, and add `release_year = <year>` if the year was wrong. Run `make migrate` (or `make dev-migrate`) and start the server again. Changing the status only in the database doesn't last, because the next ETL run applies the script again.
+
+**Undoing a deletion:** removing the entry only stops the song from being deleted again. It returns the next time the ETL fetches a playlist that contains it.
+
+### 10. Remove duplicate songs (`src/etl/duplicates.py`)
+
+The deduplication in step 5 only sees the tracks of one run. `remove_duplicate_tracks` removes copies that are already in the database or arrived in different runs. It is the last step, so years corrected by players are the ones compared.
+
+- **Duplicates:** same title (lowercased and trimmed) and exactly the same set of artists, in any order. Songs that share only some artists are kept, as are tracks without artists or with a blank title.
+- **Which copy stays:** the earliest `release_year` (an unknown year counts as latest). On a tie, the lowest `raw.tracks.id`.
+- **In review:** tracks with `status = 'in_review'` are ignored: never removed and never used as the copy to keep.
+- **Playlists:** links to a removed copy are moved to the kept one, keeping the position. If the playlist already has the kept copy, the extra link is dropped.
+- **One transaction:** if anything fails, nothing is removed and the ETL run ends with status `error`.
+- **Always runs:** also when every playlist was skipped. `make migrate` does not run it.
+
+Each removal is logged at `INFO` level. A removed copy can be inserted again when a playlist containing it is fetched; the same run removes it again.
 
 ---
 
@@ -136,6 +190,7 @@ The database lives at `data/vinylvault.duckdb`. Migrations are in `src/etl/migra
 | `album_id` | `VARCHAR` | Spotify album ID |
 | `inserted_at` | `TIMESTAMP` | First inserted |
 | `updated_at` | `TIMESTAMP` | Last upserted |
+| `status` | `VARCHAR` | NULL = active; `'in_review'` = reported by player (excluded from games); `'reviewed'` = year corrected or cleared (eligible for games) |
 
 #### `raw.artists`
 
@@ -210,7 +265,9 @@ One row per playlist per ETL run.
 | `src/etl/pipeline.py` | Orchestrator: coordinates all phases, mutates status dict |
 | `src/etl/db.py` | `DuckDBClient` wrapper + `get_db_client()` singleton |
 | `src/etl/enricher.py` | Genre enrichment: batched `sp.artists()` with DB cache |
-| `src/etl/transformer.py` | `transform_tracks` (Spotify dicts → DB rows), `db_row_to_game_track` (DB row → game format) |
+| `src/etl/transformer.py` | `transform_tracks` (Spotify dicts → DB rows; filters compilations via `_is_compilation_album`, deduplicates cross-ID), `db_row_to_game_track` (DB row → game format) |
+| `src/etl/reported_songs.py` | `record_report` (apply a report and write it to the script), `apply_reported_songs` (replay the script in one transaction) |
+| `src/etl/duplicates.py` | `remove_duplicate_tracks` (delete songs stored under several track IDs, moving playlist links) |
 | `src/etl/models.py` | `ETLRunRequest` (validates/normalises URIs), `ETLStatusResponse` |
 | `src/utils/csv_reader.py` | `read_playlist_ids(path)` — reads `playlist_id` column from CSV |
 | `src/etl/migrations/` | SQL scripts applied by `DuckDBClient.run_migrations()` |

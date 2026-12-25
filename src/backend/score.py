@@ -16,6 +16,10 @@ class GameScore:
         """Add one point for a correct card placement."""
         self.value += 1
 
+    def remove(self) -> None:
+        """Subtract one point, floored at 1 (the reference card)."""
+        self.value = max(1, self.value - 1)
+
 
 class GameWildcard:
     """Tracks available wildcards for one game session."""
@@ -61,6 +65,22 @@ class GamePlayers:
     def current(self) -> Player:
         """Return the player whose turn it is."""
         return self.players[self.current_index]
+
+    def get(self, index: int) -> Player:
+        """Return the player at a zero-based index.
+
+        Args:
+            index: Position of the player in turn order.
+
+        Returns:
+            The player at that position.
+
+        Raises:
+            IndexError: If there is no player at ``index``.
+        """
+        if not 0 <= index < len(self.players):
+            raise IndexError("Player not found.")
+        return self.players[index]
 
     def init(self, names: list[str]) -> None:
         """Set up fresh players with the given names and reset all counters."""

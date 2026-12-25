@@ -18,8 +18,8 @@ class ETLRunRequest(BaseModel):
         """Normalize and validate playlist URIs, accepting various Spotify formats."""
         if not v:
             raise ValueError("At least one playlist URI is required.")
-        if len(v) > 20:
-            raise ValueError("Maximum 20 playlists per ETL run.")
+        if len(v) > 100:
+            raise ValueError("Maximum 100 playlists per ETL run.")
         normalized = []
         for raw in v:
             pid = raw.strip()

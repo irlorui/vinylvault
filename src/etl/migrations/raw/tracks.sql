@@ -10,3 +10,6 @@ CREATE TABLE IF NOT EXISTS raw.tracks (
     inserted_at  TIMESTAMP,
     updated_at   TIMESTAMP
 );
+
+-- NULL = active (default), 'in_review' = reported by player, 'reviewed' = cleared and active again
+ALTER TABLE raw.tracks ADD COLUMN IF NOT EXISTS status VARCHAR;

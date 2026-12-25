@@ -203,3 +203,18 @@ def test_game_players_scores_independent():
     gp.players[0].score.add()  # Alice: 2 → 3
     assert gp.players[0].score.value == 3
     assert gp.players[1].score.value == 1
+
+
+def test_game_players_get_returns_player_without_changing_turn():
+    gp = GamePlayers()
+    gp.init(["Alice", "Bob"])
+    assert gp.get(1).name == "Bob"
+    assert gp.current_index == 0
+
+
+@pytest.mark.parametrize("index", [-1, 2])
+def test_game_players_get_rejects_unknown_index(index):
+    gp = GamePlayers()
+    gp.init(["Alice", "Bob"])
+    with pytest.raises(IndexError, match="Player not found."):
+        gp.get(index)

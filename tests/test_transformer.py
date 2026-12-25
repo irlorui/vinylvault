@@ -1,6 +1,11 @@
 """Unit tests for etl/transformer.py pure transformation functions."""
 
-from src.etl.transformer import _parse_year, db_row_to_game_track, transform_tracks
+from src.etl.transformer import (
+    _is_compilation_album,
+    _parse_year,
+    db_row_to_game_track,
+    transform_tracks,
+)
 
 # ─── _parse_year ─────────────────────────────────────────────────────────────
 
@@ -144,6 +149,119 @@ def test_transform_tracks_preserves_name_default_empty():
     track = {"id": "t1", "album": {"release_date": "2000", "name": "A", "id": "aid"}}
     rows = transform_tracks([track])
     assert rows[0]["name"] == ""
+
+
+# ─── _is_compilation_album ───────────────────────────────────────────────────
+
+
+def test_is_compilation_album_greatest_hits():
+    assert _is_compilation_album("Greatest Hits")
+
+
+def test_is_compilation_album_hits():
+    assert _is_compilation_album("Hits Collection")
+
+
+def test_is_compilation_album_best_of():
+    assert _is_compilation_album("Best of The Beatles")
+
+
+def test_is_compilation_album_lo_mejor():
+    assert _is_compilation_album("Lo Mejor de Shakira")
+
+
+def test_is_compilation_album_exitos():
+    assert _is_compilation_album("Éxitos")
+    assert _is_compilation_album("Exitos")
+
+
+def test_is_compilation_album_collection():
+    assert _is_compilation_album("The Singles Collection")
+
+
+def test_is_compilation_album_essential():
+    assert _is_compilation_album("The Essential Michael Jackson")
+
+
+def test_is_compilation_album_year_range():
+    assert _is_compilation_album("Ballads & Blues 1982-1994")
+    assert _is_compilation_album("Golden Years 1960–1975")
+
+
+def test_is_compilation_album_original_not_matched():
+    assert not _is_compilation_album("A Night at the Opera")
+    assert not _is_compilation_album("Abbey Road")
+    assert not _is_compilation_album("Thriller")
+    assert not _is_compilation_album(
+        "Fearless (Platinum Edition)"
+    )  # excluded by design  # noqa: E501
+    assert not _is_compilation_album("Deluxe Edition")  # excluded by design
+
+
+# ─── transform_tracks – compilation filtering ─────────────────────────────────
+
+
+def _make_spotify_track_with_artists(
+    track_id: str,
+    name: str,
+    release_date: str,
+    album_name: str,
+    artist_ids: list[str] | None = None,
+) -> dict:
+    """Return a Spotify track dict including the artists field."""
+    return {
+        "id": track_id,
+        "name": name,
+        "artists": [{"id": aid, "name": f"Artist-{aid}"} for aid in (artist_ids or [])],
+        "album": {"release_date": release_date, "name": album_name, "id": "album1"},
+    }
+
+
+def test_transform_tracks_skips_compilation_album():
+    track = _make_spotify_track("c1", album_name="Greatest Hits")
+    assert transform_tracks([track]) == []
+
+
+def test_transform_tracks_skips_exitos_album():
+    track = _make_spotify_track("c2", album_name="Éxitos")
+    assert transform_tracks([track]) == []
+
+
+def test_transform_tracks_keeps_non_compilation():
+    track = _make_spotify_track("t1", album_name="A Night at the Opera")
+    rows = transform_tracks([track])
+    assert len(rows) == 1
+
+
+def test_transform_tracks_mixed_keeps_only_original():
+    """Original + compilation version of same track — only original kept."""
+    original = _make_spotify_track("t1", album_name="A Night at the Opera")
+    comp = _make_spotify_track("t2", album_name="Greatest Hits")
+    rows = transform_tracks([original, comp])
+    assert len(rows) == 1
+    assert rows[0]["track_uri"] == "t1"
+
+
+def test_transform_tracks_cross_dedup_keeps_earliest_year():
+    """Same song + artist on two non-compilation albums → keep earlier year."""
+    t_early = _make_spotify_track_with_artists(
+        "t_early", "My Song", "1975-01-01", "Original Album", ["a1"]
+    )
+    t_late = _make_spotify_track_with_artists(
+        "t_late", "My Song", "2005-01-01", "Reissue Album", ["a1"]
+    )
+    rows = transform_tracks([t_late, t_early])  # late first to test ordering
+    assert len(rows) == 1
+    assert rows[0]["release_year"] == 1975
+    assert rows[0]["track_uri"] == "t_early"
+
+
+def test_transform_tracks_cross_dedup_different_artists_not_deduped():
+    """Same song title but different artists → both kept."""
+    t1 = _make_spotify_track_with_artists("t1", "My Song", "1975", "Album A", ["a1"])
+    t2 = _make_spotify_track_with_artists("t2", "My Song", "1990", "Album B", ["a2"])
+    rows = transform_tracks([t1, t2])
+    assert len(rows) == 2
 
 
 # ─── db_row_to_game_track ─────────────────────────────────────────────────────

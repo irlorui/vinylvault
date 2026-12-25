@@ -11,11 +11,13 @@
   --color-pink:        #f0187a;
   --color-error:       #ff3b3b;
   --color-error-text:  #ff6b6b;
+  --color-warning:     #ffb000;  /* amber */
   --color-card-bg:     #e9e5dc;
   --color-card-border: #b0a898;
   --radius-pill:       50px;
   --radius-card:       20px;
   --radius-panel:      12px;
+  --start-btn-width:   21.25rem;
 }
 
 *, *::before, *::after {
@@ -55,14 +57,14 @@ main {
 
 #app-logo {
   font-family: 'Anton', Impact, sans-serif;
-  font-size: 1.3rem;
+  font-size: 2.8rem;
   letter-spacing: 0.04em;
   display: flex;
   align-items: center;
   gap: 0.3rem;
 }
 
-.logo-mark  { width: 18px; height: 18px; }
+.logo-mark  { width: 36px; height: 36px; }
 .logo-vinyl { color: var(--color-pink); }
 .logo-vault { color: var(--color-text); }
 
@@ -78,7 +80,36 @@ main {
   border-radius: 2px;
 }
 
-.spotify-logo-header { width: auto; }
+.spotify-logo-header { width: auto; height: 44px; }
+
+.header-left {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+#dev-badge {
+  background: var(--color-warning);
+  color: #111;
+  border-radius: var(--radius-pill);
+  padding: 0.35rem 1rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+/* No room beside the logo: hang the badge below it, out of flow, so neither
+   the header height nor the page width changes. */
+@media (max-width: 700px) {
+  #dev-badge {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    font-size: 0.9rem;
+  }
+}
 
 /* ─── Buttons ─────────────────────────────────────────────────────────────── */
 
@@ -140,15 +171,6 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 
-#btn-config {
-  font-size: 1.5rem;
-  padding: 1.25rem 3.5rem;
-  letter-spacing: 0.2em;
-  border: 1.5px solid var(--color-border-dim);
-  background: transparent;
-  color: var(--color-text);
-}
-
 #config-panel {
   display: flex;
   flex-direction: column;
@@ -176,7 +198,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 .config-row:hover .config-label { color: #bbb; }
 
 .config-label {
-  font-size: 0.7rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-text-muted);
@@ -185,7 +207,8 @@ button:disabled { opacity: 0.3; cursor: default; }
   white-space: nowrap;
 }
 
-#win-score-select {
+#win-score-select,
+#lightning-select {
   background: transparent;
   color: #e0e0e0;
   border: none;
@@ -194,8 +217,15 @@ button:disabled { opacity: 0.3; cursor: default; }
   cursor: pointer;
 }
 
-#win-score-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
-#win-score-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
+#win-score-select:focus,
+#lightning-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
+#win-score-select:hover,
+#lightning-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
+
+.config-hint {
+  font-size: 0.8rem;
+  color: var(--color-text-dim);
+}
 
 #player-count-select {
   background: transparent;
@@ -368,7 +398,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .player-chip__name {
-  font-size: 0.65rem;
+  font-size: 0.95rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -384,7 +414,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .player-chip__score {
-  font-size: 1.1rem;
+  font-size: 1.6rem;
   font-weight: 700;
   line-height: 1;
   color: var(--color-border-dim);
@@ -404,7 +434,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 .score-label,
 .topbar-label {
-  font-size: 0.65rem;
+  font-size: 0.95rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-border-dim);
@@ -424,7 +454,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .wc-count {
-  font-size: 0.9rem;
+  font-size: 1.3rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   color: var(--color-accent);
@@ -470,7 +500,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 .win-vinyl { width: 64px; height: 64px; }
 
 .win-eyebrow {
-  font-size: 0.75rem;
+  font-size: 1.1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -518,7 +548,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   background: #1a1a1a;
   border: 2px solid var(--color-error);
   border-radius: var(--radius-card);
-  padding: 2.5rem 3rem;
+  padding: 2.5rem clamp(1.25rem, 6vw, 3rem);
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -528,7 +558,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 .wrong-popup-eyebrow {
   color: var(--color-error);
-  font-size: 0.75rem;
+  font-size: 1.1rem;
   letter-spacing: 0.15em;
   font-weight: 700;
   text-transform: uppercase;
@@ -540,10 +570,312 @@ button:disabled { opacity: 0.3; cursor: default; }
   color: #fff;
 }
 
+#wrong-popup-track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0.25rem 0;
+}
+
+#wrong-popup-track-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+#wrong-popup-track-artist {
+  font-size: 0.9rem;
+  color: var(--color-text-dim);
+}
+
+#wrong-popup-track-year {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+#wrong-popup-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
 #btn-wrong-continue {
+  background: var(--color-text);
+  color: #111;
+  border: 1.5px solid var(--color-text);
+}
+
+#btn-wrong-report {
+  background: transparent;
+  color: var(--color-error-text);
+  border: 1.5px solid var(--color-error);
+}
+
+/* Red like the other report button: right-aligned below the controls, pinned to the corner when there is room. */
+#btn-report-card {
+  align-self: flex-end;
+  background: transparent;
+  color: var(--color-error-text);
+  border: 1.5px solid var(--color-error);
+  padding: 0.6rem 1.25rem;
+  font-size: 0.85rem;
+}
+
+@media (min-width: 900px) and (min-height: 700px) {
+  /* Stretch the game screen so its corner is the bottom of the viewport. */
+  main:has(#game-screen:not(.hidden)) {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  #game-screen {
+    position: relative;
+    flex: 1 0 auto;
+  }
+
+  /* Out of flow, so showing or hiding it never moves the other controls. */
+  #btn-report-card {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+  }
+}
+
+/* ─── Report confirm popup ────────────────────────────────────────────────── */
+
+#report-confirm-popup {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 110;
+}
+
+#report-confirm-card {
+  background: #1a1a1a;
+  border: 2px solid var(--color-error);
+  border-radius: var(--radius-card);
+  padding: clamp(1.25rem, 5vw, 2.5rem) clamp(1rem, 6vw, 3rem);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: calc(100% - 2rem);
+  max-width: 34rem;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.report-step {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.report-heading {
+  color: var(--color-error);
+  font-size: 1.25rem;
+  letter-spacing: 0.15em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+#report-track-name { font-size: 1.4rem; font-weight: 700; }
+#report-track-artist,
+#report-track-year { font-size: 1rem; color: var(--color-text-dim); }
+
+.report-message { font-size: 1.15rem; line-height: 1.5; }
+
+#report-year-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.report-year-row,
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+#report-year-input {
+  width: 7rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1.5px solid var(--color-border-dim);
+  border-radius: var(--radius-panel);
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+#report-year-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+#report-year-input[aria-invalid="true"] { border-color: var(--color-error); }
+
+.btn-report-danger {
+  background: transparent;
+  color: var(--color-error-text);
+  border: 1.5px solid var(--color-error);
+}
+
+.btn-report-secondary {
   background: transparent;
   color: var(--color-text);
   border: 1.5px solid var(--color-border-dim);
+}
+
+/* ─── Lightning round ─────────────────────────────────────────────────────── */
+
+/* Below the report dialog (z-index 110), which opens on top of a round. */
+#lightning-popup {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+#lightning-card {
+  background: #1a1a1a;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-card);
+  padding: clamp(1.25rem, 5vw, 2.5rem) clamp(1rem, 6vw, 3rem);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: calc(100% - 2rem);
+  max-width: 34rem;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  animation: pop-in 0.25s ease;
+}
+
+.lightning-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.lightning-heading {
+  color: var(--color-accent);
+  font-size: 1.25rem;
+  letter-spacing: 0.15em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.lightning-message { font-size: 1.15rem; line-height: 1.5; }
+
+#lightning-order {
+  padding-left: 1.5em; /* room for the numbers, so long names wrap beside them */
+  text-align: left;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.6;
+  max-width: 100%;
+}
+
+.lightning-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.lightning-row,
+#lightning-results li {
+  display: grid;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+/* The last column holds either the OK button or the LOCKED tag. */
+.lightning-row { grid-template-columns: minmax(0, 1fr) 6rem 5.5rem; }
+
+.lightning-name {
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.lightning-input {
+  width: 100%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1.5px solid var(--color-border-dim);
+  border-radius: var(--radius-panel);
+  padding: 0.5rem;
+  font: inherit;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.lightning-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.lightning-input[aria-invalid="true"] { border-color: var(--color-error); }
+.lightning-input:disabled { opacity: 0.4; }
+
+.lightning-row--locked .lightning-input {
+  opacity: 1;
+  border-color: var(--color-accent);
+}
+
+.lightning-ok { padding-inline: 0.5rem; }
+
+.lightning-locked,
+.lightning-correct-tag {
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.lightning-row:not(.lightning-row--locked) .lightning-locked,
+.lightning-row--locked .lightning-ok { display: none; }
+
+#lightning-results li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  padding: 0.5rem 0.75rem;
+}
+
+#lightning-results .lightning-result--correct { border-color: var(--color-accent); }
+
+.lightning-guess { font-size: 1.4rem; font-weight: 700; }
+.lightning-correct-tag { grid-column: 1 / -1; text-align: left; }
+
+#lightning-track-name { font-size: 1.4rem; font-weight: 700; }
+#lightning-track-artist { font-size: 1rem; color: var(--color-text-dim); }
+#lightning-track-year { font-size: 2.2rem; font-weight: 700; }
+
+#lightning-winner { font-size: 1.4rem; font-weight: 700; }
+
+.btn-lightning-primary { background: var(--color-accent); color: #111; }
+
+#lightning-popup button[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+
+/* Narrow phones: give the player names more of each guess row. */
+@media (max-width: 420px) {
+  .lightning-row {
+    grid-template-columns: minmax(0, 1fr) 4.5rem 4.25rem;
+    column-gap: 0.5rem;
+  }
 }
 
 /* ─── Timeline ────────────────────────────────────────────────────────────── */
@@ -564,11 +896,25 @@ button:disabled { opacity: 0.3; cursor: default; }
   gap: 1rem;
 }
 
+.tl-row-break {
+  width: 100%;
+  flex-basis: 100%;
+  height: 0;
+}
+
+#timeline.timeline--two-row {
+  flex-wrap: wrap;
+  overflow-x: hidden;
+  min-height: 440px;
+  align-content: flex-start;
+  justify-content: center;
+}
+
 /* Timeline cards */
 .timeline-card {
   flex-shrink: 0;
-  width: 115px;
-  min-height: 155px;
+  width: 175px;
+  min-height: 240px;
   border-radius: 20px;
   display: flex;
   flex-direction: column;
@@ -622,32 +968,32 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .tc-year {
-  font-size: 1.6rem;
+  font-size: 2.2rem;
   font-weight: 700;
   line-height: 1;
 }
 
 .tc-label {
-  font-size: 0.6rem;
+  font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.2em;
   opacity: 0.65;
 }
 
 .tc-name {
-  font-size: 0.75rem;
+  font-size: 1.1rem;
   font-weight: 700;
   line-height: 1.2;
   word-break: break-word;
 }
 
 .tc-artist {
-  font-size: 0.68rem;
+  font-size: 1rem;
   opacity: 0.75;
 }
 
 .tc-album {
-  font-size: 0.62rem;
+  font-size: 0.9rem;
   opacity: 0.6;
   font-style: italic;
   display: -webkit-box;
@@ -657,7 +1003,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .tc-mystery {
-  font-size: 2.5rem;
+  font-size: 3.5rem;
   font-weight: 700;
   color: var(--color-text-dim);
 }
@@ -741,16 +1087,77 @@ button:disabled { opacity: 0.3; cursor: default; }
   line-height: 1;
 }
 
-.drag-hint {
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #444;
-}
-
 #song-controls {
   display: flex;
   gap: 1rem;
+}
+
+#song-controls button {
+  display: flex;
+  align-items: center;
+}
+
+[data-tooltip] {
+  position: relative;
+}
+
+[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: normal;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 10;
+}
+
+[data-tooltip]:hover::before {
+  opacity: 1;
+}
+
+/* Wrong popup: tooltips sit below the button row, so they never cover the text
+   above it, and are centred on the row so they stay inside the card. */
+#wrong-popup-actions {
+  position: relative;
+}
+
+#wrong-popup-actions button {
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  #wrong-popup-actions button {
+    padding-inline: 1.25rem;
+  }
+}
+
+#wrong-popup-actions [data-tooltip] {
+  position: static;
+}
+
+#wrong-popup-actions [data-tooltip]::before {
+  top: calc(100% + 6px);
+  bottom: auto;
+  width: max-content;
+  max-width: 100%;
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tooltip]::before {
+    transition: none;
+  }
 }
 
 /* ─── Error ───────────────────────────────────────────────────────────────── */
@@ -811,9 +1218,32 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 /* ── Catalog page ────────────────────────────────────────────────────────── */
 
-#btn-catalog {
+.start-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* CONFIG sits outside .start-secondary (the config panel opens between them),
+   so both take the same width. Capped against the viewport, not the parent:
+   #start-screen is sized by its content. */
+#btn-config,
+.start-secondary {
+  width: min(var(--start-btn-width), 100vw - 2rem);
+}
+
+/* Lets CATALOG stretch through its tooltip wrapper to the column width. */
+.start-secondary .btn-device-tip {
+  display: flex;
+  flex-direction: column;
+}
+
+#btn-config,
+#btn-catalog,
+#btn-how-to-play {
   font-size: 1.5rem;
-  padding: 1.25rem 2.5rem;
+  line-height: 1.3; /* keeps the emoji and text glyph icons the same height */
+  padding: 1.25rem 0.75rem;
   letter-spacing: 0.2em;
   background: transparent;
   color: var(--color-text);
@@ -830,8 +1260,12 @@ button:disabled { opacity: 0.3; cursor: default; }
   transition: opacity 0.2s;
 }
 
-#btn-catalog:hover { opacity: 0.85; }
-#btn-catalog:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+#btn-how-to-play { text-decoration: none; }
+
+#btn-catalog:hover,
+#btn-how-to-play:hover { opacity: 0.85; }
+#btn-catalog:focus-visible,
+#btn-how-to-play:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 
 .btn-device-tip {
   position: relative;
@@ -915,7 +1349,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .metric-label {
-  font-size: 0.72rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-text-muted);
@@ -941,7 +1375,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 .chart-title {
-  font-size: 0.72rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-text-muted);
@@ -988,7 +1422,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 
 .filter-label {
-  font-size: 0.7rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   color: var(--color-text-muted);
@@ -1007,8 +1441,8 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1px solid var(--color-border-mid);
   border-radius: 6px;
   padding: 6px 8px;
-  font-size: 0.9rem;
-  width: 78px;
+  font-size: 1.2rem;
+  width: 95px;
   font-family: inherit;
 }
 
@@ -1105,7 +1539,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   color: #e0e0e0;
   border: 1px solid var(--color-border-dim);
   padding: 0.6rem 1.75rem;
-  font-size: 0.85rem;
+  font-size: 1rem;
   letter-spacing: 0.15em;
   white-space: nowrap;
 }
@@ -1116,7 +1550,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   background: var(--color-accent);
   color: #111;
   padding: 0.6rem 1.75rem;
-  font-size: 0.85rem;
+  font-size: 1rem;
   letter-spacing: 0.15em;
   white-space: nowrap;
 }

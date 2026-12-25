@@ -262,7 +262,7 @@ def get_playlist_tracks_for_game(db: DuckDBClient, playlist_uri: str) -> list[di
             "JOIN raw.playlists p ON pt.playlist_id = p.id "
             "LEFT JOIN raw.tracks_artists ta ON t.id = ta.track_id "
             "LEFT JOIN raw.artists a ON ta.artist_id = a.id "
-            "WHERE p.playlist_uri = ? "
+            "WHERE p.playlist_uri = ? AND (t.status IS NULL OR t.status = 'reviewed') "
             "GROUP BY t.track_uri, t.name, t.release_year, t.album_name, pt.position "
             "ORDER BY pt.position",
             [playlist_uri],

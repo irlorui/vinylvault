@@ -1,0 +1,1 @@
+- [ETL deletion pattern](project_etl_deletion_pattern.md) — songs_to_delete.csv is hard-deleted from DB at the end of every ETL run via _delete_songs_from_csv

@@ -1,18 +1,53 @@
 const PHASE = Object.freeze({
   IDLE: 'idle', STARTED: 'started', PLACING: 'placing',
-  PLACED: 'placed', WRONG: 'wrong', WON: 'won',
+  PLACED: 'placed', WRONG: 'wrong', WON: 'won', LIGHTNING: 'lightning',
 });
 
 const PLAY = Object.freeze({
   IDLE: 'idle', PLAYING: 'playing', PAUSED: 'paused',
 });
 
+const REPORT_STEP = Object.freeze({
+  CHOOSE: 'choose', CONFIRM: 'confirm', DONE: 'done',
+});
+
+const REPORT_ACTION = Object.freeze({
+  CORRECT: 'correct', DELETE: 'delete', REVIEW: 'review',
+});
+
+const REPORT_SOURCE = Object.freeze({
+  WRONG: 'wrong', CORRECT: 'correct', LIGHTNING: 'lightning',
+});
+
+const LIGHTNING_STEP = Object.freeze({
+  INTRO: 'intro', GUESS: 'guess', RESULT: 'result',
+});
+
+const LIGHTNING_PROBABILITY = 0.15; // chance at the end of every turn
+const MIN_REPORT_YEAR = 1900;
+
 // ─── API client ────────────────────────────────────────────────────────────
 
 const api = {
+  /**
+   * Builds an Error from a failed response. FastAPI sends `detail` as a string,
+   * or as a list of {msg} objects for 422 validation errors.
+   * @param {Response} res - A non-ok fetch response.
+   * @returns {Promise<Error>} Error with a readable message.
+   */
+  async _error(res) {
+    let { detail } = (await res.json().catch(() => null)) ?? {};
+    if (Array.isArray(detail)) {
+      detail = detail
+        .map(d => String(d?.msg ?? '').replace(/^Value error, /, ''))
+        .filter(Boolean)
+        .join('. ');
+    }
+    return new Error(detail || 'Request failed.');
+  },
   async _get(path) {
     const res = await fetch(path);
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
+    if (!res.ok) throw await api._error(res);
     return res.json();
   },
   async _post(path, body = null) {
@@ -20,18 +55,23 @@ const api = {
       method: 'POST',
       ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
     });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
+    if (!res.ok) throw await api._error(res);
     return res.json().catch(() => null);
   },
   async _put(path) {
     const res = await fetch(path, { method: 'PUT' });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'Request failed.');
+    if (!res.ok) throw await api._error(res);
     return res.json().catch(() => null);
   },
   referenceYear: () => api._get('/api/reference-year'),
   initPlayers:   (names) => api._post('/api/players/init', { names }),
   nextTurn:      () => api._post('/api/turn/next'),
-  addScore:      () => api._post('/api/score/add'),
+  // Without an index the current player scores; with one, the turn is unchanged.
+  addScore:      (playerIndex) => api._post(
+    playerIndex === undefined ? '/api/score/add' : `/api/score/add?player_index=${playerIndex}`,
+  ),
+  removeScore:   () => api._post('/api/score/remove'),
+  reportSong:    (trackUri, body) => api._post(`/api/songs/${encodeURIComponent(trackUri)}/report`, body),
   addWildcard:   () => api._post('/api/wildcard/add'),
   useWildcard:   () => api._post('/api/wildcard/use'),
   getSong:    () => api._get('/api/song'),
@@ -50,9 +90,14 @@ const game = {
   currentPlayerIndex: 0,
   awaitingNextTurn: false,
   currentTrack: null,
+  lastRevealedTrackId: null,
   placedAtIndex: null,
   playState: PLAY.IDLE,
   showAddWildcard: false,
+  report: null,             // open report dialog state, see openReport()
+  lightning: null,          // open lightning round state, see startLightning()
+  lightningCount: 0,        // rounds opened by a turn ending; capped at winScore
+  lightningEnabled: document.getElementById('lightning-select').value === 'on',
   winScore: parseInt(document.getElementById('win-score-select').value, 10), // read before DOM refs freeze
 };
 
@@ -86,10 +131,50 @@ const playersList     = document.getElementById('players-list');
 const winScoreStat    = document.getElementById('win-score-stat');
 const winTitle        = document.getElementById('win-title');
 const deviceSelect    = document.getElementById('device-select');
-const wrongPopup      = document.getElementById('wrong-popup');
-const wrongPopupNext  = document.getElementById('wrong-popup-next');
-const btnWrongCont    = document.getElementById('btn-wrong-continue');
-const btnNextTurn     = document.getElementById('btn-next-turn');
+const wrongPopup            = document.getElementById('wrong-popup');
+const wrongPopupNext        = document.getElementById('wrong-popup-next');
+const wrongPopupTrackName   = document.getElementById('wrong-popup-track-name');
+const wrongPopupTrackArtist = document.getElementById('wrong-popup-track-artist');
+const wrongPopupTrackYear   = document.getElementById('wrong-popup-track-year');
+const btnWrongCont          = document.getElementById('btn-wrong-continue');
+const btnWrongReport        = document.getElementById('btn-wrong-report');
+const btnNextTurn            = document.getElementById('btn-next-turn');
+const btnReportCard          = document.getElementById('btn-report-card');
+const reportConfirmPopup     = document.getElementById('report-confirm-popup');
+const btnReportConfirmYes    = document.getElementById('btn-report-confirm-yes');
+const btnReportConfirmNo     = document.getElementById('btn-report-confirm-no');
+const reportSteps            = reportConfirmPopup.querySelectorAll('[data-report-step]');
+const reportTrackName        = document.getElementById('report-track-name');
+const reportTrackArtist      = document.getElementById('report-track-artist');
+const reportTrackYear        = document.getElementById('report-track-year');
+const reportYearForm         = document.getElementById('report-year-form');
+const reportYearInput        = document.getElementById('report-year-input');
+const reportYearError        = document.getElementById('report-year-error');
+const btnReportCorrect       = document.getElementById('btn-report-correct');
+const btnReportDelete        = document.getElementById('btn-report-delete');
+const btnReportReview        = document.getElementById('btn-report-review');
+const btnReportCancel        = document.getElementById('btn-report-cancel');
+const reportConfirmMessage   = document.getElementById('report-confirm-subtext');
+const reportDoneMessage      = document.getElementById('report-done-message');
+const btnReportContinue      = document.getElementById('btn-report-continue');
+const reportError            = document.getElementById('report-error');
+const lightningPopup         = document.getElementById('lightning-popup');
+const lightningCard          = document.getElementById('lightning-card');
+const lightningSteps         = lightningPopup.querySelectorAll('[data-lightning-step]');
+const lightningOrder         = document.getElementById('lightning-order');
+const lightningRows          = document.getElementById('lightning-rows');
+const lightningInputError    = document.getElementById('lightning-input-error');
+const lightningError         = document.getElementById('lightning-error');
+const lightningTrackName     = document.getElementById('lightning-track-name');
+const lightningTrackArtist   = document.getElementById('lightning-track-artist');
+const lightningTrackYear     = document.getElementById('lightning-track-year');
+const lightningResults       = document.getElementById('lightning-results');
+const lightningWinner        = document.getElementById('lightning-winner');
+const btnLightningStart      = document.getElementById('btn-lightning-start');
+const btnLightningPlay       = document.getElementById('btn-lightning-play');
+const btnLightningSubmit     = document.getElementById('btn-lightning-submit');
+const btnLightningReport     = document.getElementById('btn-lightning-report');
+const btnLightningContinue   = document.getElementById('btn-lightning-continue');
 
 // ─── Config ────────────────────────────────────────────────────────────────
 
@@ -103,6 +188,10 @@ btnConfig.addEventListener('click', () => {
 
 document.getElementById('win-score-select').addEventListener('change', e => {
   game.winScore = parseInt(e.target.value, 10);
+});
+
+document.getElementById('lightning-select').addEventListener('change', e => {
+  game.lightningEnabled = e.target.value === 'on';
 });
 
 /**
@@ -161,6 +250,7 @@ btnStart.addEventListener('click', async () => {
       colorPool: shuffledColors(),
     }));
     game.currentPlayerIndex = data.current_player_index;
+    game.lightningCount = 0;
     game.phase = PHASE.STARTED;
     game.showAddWildcard = false;
 
@@ -204,11 +294,8 @@ btnNewSong.addEventListener('click', async () => {
       game.awaitingNextTurn = false;
     }
 
-    game.currentTrack = await api.getSong();
-    game.phase = PHASE.PLACING;
-    game.placedAtIndex = null;
-    game.playState = PLAY.IDLE;
-    game.showAddWildcard = false;
+    game.lastRevealedTrackId = null;
+    startPlacing(await api.getSong());
     render();
   } catch (e) {
     showError(e.message);
@@ -224,21 +311,45 @@ btnPlayPause.addEventListener('click', async () => {
   hideError();
 
   try {
-    if (game.playState === PLAY.IDLE) {
-      await api.play(game.currentTrack.track_id);
-      game.playState = PLAY.PLAYING;
-    } else if (game.playState === PLAY.PLAYING) {
-      await api.pause();
-      game.playState = PLAY.PAUSED;
-    } else {
-      await api.resume();
-      game.playState = PLAY.PLAYING;
-    }
+    await togglePlayback(game.currentTrack.track_id);
     render();
   } catch (e) {
     showError(e.message);
   }
 });
+
+/**
+ * Plays, pauses or resumes a track according to game.playState. The new state is
+ * dropped if the game was reset while the request was in flight.
+ * @param {string} trackId - Track to start when nothing is playing yet.
+ */
+async function togglePlayback(trackId) {
+  const { players, playState } = game;
+  if (playState === PLAY.IDLE) await api.play(trackId);
+  else if (playState === PLAY.PLAYING) await api.pause();
+  else await api.resume();
+  if (game.players !== players) return;
+  game.playState = playState === PLAY.PLAYING ? PLAY.PAUSED : PLAY.PLAYING;
+}
+
+/** Returns the static PLAY/PAUSE button markup for the current play state. */
+function playPauseLabel() {
+  return game.playState === PLAY.PLAYING
+    ? '<span class="btn-label"><span aria-hidden="true">⏸</span> PAUSE</span>'
+    : '<span class="btn-label"><span aria-hidden="true">▶</span> PLAY</span>';
+}
+
+/**
+ * Puts a freshly drawn song into play for the current player.
+ * @param {Object} track - A TrackResponse.
+ */
+function startPlacing(track) {
+  game.currentTrack = track;
+  game.phase = PHASE.PLACING;
+  game.placedAtIndex = null;
+  game.playState = PLAY.IDLE;
+  game.showAddWildcard = false;
+}
 
 // ─── REVEAL ────────────────────────────────────────────────────────────────
 
@@ -252,15 +363,8 @@ btnReveal.addEventListener('click', async () => {
   const valid  = (!left || left.year <= year) && (!right || right.year >= year);
 
   if (valid) {
-    player.timeline.splice(game.placedAtIndex, 0, {
-      year,
-      name: game.currentTrack.name,
-      artist: game.currentTrack.artist,
-      album: game.currentTrack.album,
-      track_id: game.currentTrack.track_id,
-      isReference: false,
-      colorIndex: player.colorPool.shift() ?? Math.floor(Math.random() * 10),
-    });
+    game.lastRevealedTrackId = game.currentTrack.track_id;
+    player.timeline.splice(game.placedAtIndex, 0, makeSongCard(player, game.currentTrack));
     game.currentTrack = null;
     game.placedAtIndex = null;
 
@@ -277,11 +381,7 @@ btnReveal.addEventListener('click', async () => {
         await api.pause().catch(() => {});
         game.playState = PLAY.IDLE;
       }
-      game.phase = PHASE.WON;
-      winTitle.textContent = game.players.length > 1
-        ? `${currentPlayer().name} wins!`
-        : 'You win!';
-      winScoreStat.textContent = `${currentPlayer().score} / ${game.winScore}`;
+      declareWinner(currentPlayer());
     } else {
       game.showAddWildcard = true;
       game.awaitingNextTurn = true;
@@ -293,32 +393,48 @@ btnReveal.addEventListener('click', async () => {
     game.phase = PHASE.WRONG;
     render();
 
+    wrongPopupTrackName.textContent   = game.currentTrack.name;
+    wrongPopupTrackArtist.textContent = game.currentTrack.artist;
+    wrongPopupTrackYear.textContent   = game.currentTrack.year;
     if (game.players.length > 1) {
       const nextIdx = (game.currentPlayerIndex + 1) % game.players.length;
       wrongPopupNext.textContent = `It's ${game.players[nextIdx].name}'s turn`;
-      wrongPopup.classList.remove('hidden');
-      btnWrongCont.focus();
+      wrongPopupNext.classList.remove('hidden');
     } else {
-      setTimeout(async () => {
-        // Guard: only advance if still in the wrong phase (not navigated away).
-        if (game.phase !== PHASE.WRONG) return;
-        try {
-          const data = await api.nextTurn();
-          syncPlayersFromResponse(data);
-          game.awaitingNextTurn = false;
-          game.phase = PHASE.STARTED;
-          game.currentTrack = null;
-          game.placedAtIndex = null;
-          render();
-        } catch (e) {
-          showError(e.message);
-          game.phase = PHASE.STARTED;
-          render();
-        }
-      }, 1500);
+      wrongPopupNext.classList.add('hidden');
     }
+    wrongPopup.classList.remove('hidden');
+    btnWrongCont.focus();
   }
 });
+
+/**
+ * Builds the timeline card for a won song, taking a colour from the player's pool.
+ * @param {Object} player - Owner of the timeline the card goes into.
+ * @param {Object} track - A TrackResponse.
+ * @returns {Object} Timeline card.
+ */
+function makeSongCard(player, track) {
+  return {
+    year: parseInt(track.year, 10),
+    name: track.name,
+    artist: track.artist,
+    album: track.album,
+    track_id: track.track_id,
+    isReference: false,
+    colorIndex: player.colorPool.shift() ?? Math.floor(Math.random() * 10),
+  };
+}
+
+/**
+ * Ends the game with the given player as winner; render() shows the win screen.
+ * @param {Object} player - The winner, who need not be the current player.
+ */
+function declareWinner(player) {
+  game.phase = PHASE.WON;
+  winTitle.textContent = game.players.length > 1 ? `${player.name} wins!` : 'You win!';
+  winScoreStat.textContent = `${player.score} / ${game.winScore}`;
+}
 
 // ─── RESET ─────────────────────────────────────────────────────────────────
 
@@ -328,12 +444,19 @@ function resetGame() {
   game.currentPlayerIndex = 0;
   game.awaitingNextTurn = false;
   game.currentTrack = null;
+  game.lastRevealedTrackId = null;
   game.placedAtIndex = null;
   game.showAddWildcard = false;
   game.playState = PLAY.IDLE;
   gameScreen.classList.add('hidden');
   winScreen.classList.add('hidden');
   wrongPopup.classList.add('hidden');
+  game.report = null;
+  reportYearForm.reset();
+  renderReport();
+  game.lightning = null;
+  game.lightningCount = 0;
+  renderLightning();
   startScreen.classList.remove('hidden');
   btnStart.disabled = !deviceSelect.value;
   btnCatalog.disabled = !deviceSelect.value;
@@ -364,11 +487,7 @@ btnSkip.addEventListener('click', async () => {
       api.getSong(),
     ]);
     syncPlayersFromResponse(data);
-    game.currentTrack = track;
-    game.phase = PHASE.PLACING;
-    game.placedAtIndex = null;
-    game.playState = PLAY.IDLE;
-    game.showAddWildcard = false;
+    startPlacing(track);
     render();
   } catch (e) {
     showError(e.message);
@@ -394,53 +513,714 @@ btnAddWildcard.addEventListener('click', async () => {
 
 btnWrongCont.addEventListener('click', async () => {
   btnWrongCont.disabled = true;
+  btnWrongReport.disabled = true;
   try {
-    if (game.playState === PLAY.PLAYING) {
-      await api.pause();
-      game.playState = PLAY.IDLE;
-    }
-    const data = await api.nextTurn();
-    syncPlayersFromResponse(data);
-    game.awaitingNextTurn = false;
-
-    game.currentTrack = await api.getSong();
-    game.phase = PHASE.PLACING;
-    game.placedAtIndex = null;
-    game.showAddWildcard = false;
-    wrongPopup.classList.add('hidden');
-    render();
-  } catch (e) {
-    showError(e.message);
+    await advanceTurn();
   } finally {
     btnWrongCont.disabled = false;
+    btnWrongReport.disabled = false;
+  }
+});
+
+// ─── REPORT ────────────────────────────────────────────────────────────────
+
+/**
+ * Opens the report dialog for a track. Shared by all report buttons.
+ * @param {string} source - REPORT_SOURCE value: which card is being reported.
+ * @param {{track_id: string, name: string, artist: string, year: (number|string)}} track
+ */
+function openReport(source, track) {
+  hideError();
+  reportYearForm.reset();
+  game.report = {
+    source,
+    trackId: track.track_id,
+    name: track.name,
+    artist: track.artist,
+    year: parseInt(track.year, 10),
+    maxYear: new Date().getFullYear(),
+    step: REPORT_STEP.CHOOSE,
+    action: null,
+    newYear: null,
+    yearError: '',
+    error: '',
+    busy: false,
+    scoreOwed: false, // the point of a correct card still has to be taken back
+  };
+  render();
+  reportYearInput.focus();
+}
+
+/** Closes the dialog without side effects and returns focus to its opener. */
+function cancelReport() {
+  if (!game.report || game.report.busy || game.report.step === REPORT_STEP.DONE) return;
+  const opener = {
+    [REPORT_SOURCE.WRONG]: btnWrongReport,
+    [REPORT_SOURCE.CORRECT]: btnReportCard,
+    [REPORT_SOURCE.LIGHTNING]: btnLightningReport,
+  }[game.report.source];
+  game.report = null;
+  render();
+  opener.focus();
+}
+
+/**
+ * Moves the dialog to the confirmation step for the chosen action.
+ * @param {string} action - REPORT_ACTION value.
+ */
+function askReportConfirmation(action) {
+  Object.assign(game.report, { action, step: REPORT_STEP.CONFIRM, yearError: '', error: '' });
+  render();
+  // Deleting is irreversible, so the safe choice gets focus.
+  (action === REPORT_ACTION.DELETE ? btnReportConfirmNo : btnReportConfirmYes).focus();
+}
+
+/**
+ * Validates the year typed in the dialog.
+ * @param {string} value - Raw input value ("" when the browser cannot parse it).
+ * @returns {string} Error message, or "" if the year is valid.
+ */
+function validateReportYear(value) {
+  const { year, maxYear } = game.report;
+  const error = validateYear(value, maxYear);
+  if (error) return error;
+  if (Number(value) === year) return `${year} is already the year of this song.`;
+  return '';
+}
+
+/**
+ * Checks that a typed year has four digits and is in range.
+ * @param {string} value - Raw input value.
+ * @param {number} maxYear - Latest accepted year.
+ * @returns {string} Error message, or "" if the year is valid.
+ */
+function validateYear(value, maxYear) {
+  if (!/^\d{4}$/.test(value)) return 'Enter a four-digit year.';
+  const year = Number(value);
+  if (year < MIN_REPORT_YEAR || year > maxYear) {
+    return `Year must be between ${MIN_REPORT_YEAR} and ${maxYear}.`;
+  }
+  return '';
+}
+
+/**
+ * Sends the confirmed report, then applies its effect on the game.
+ * Moving to the DONE step on success guarantees it is never sent twice.
+ */
+async function submitReport() {
+  const report = game.report;
+  if (!report || report.busy || report.step !== REPORT_STEP.CONFIRM) return;
+  Object.assign(report, { busy: true, error: '' });
+  render();
+
+  const body = { action: report.action };
+  if (report.action === REPORT_ACTION.CORRECT) body.year = report.newYear;
+
+  try {
+    await api.reportSong(report.trackId, body);
+  } catch (e) {
+    if (game.report !== report) return;
+    Object.assign(report, { busy: false, error: e.message });
+    render();
+    btnReportConfirmNo.focus();
+    return;
+  }
+  if (game.report !== report) return;
+
+  report.step = REPORT_STEP.DONE;
+  discardReportedCard(report);
+  render();
+
+  if (game.playState === PLAY.PLAYING) {
+    await api.pause().catch(e => { report.error = e.message; });
+    game.playState = PLAY.IDLE;
+  }
+  if (report.scoreOwed) {
+    await takeBackPoint(report).catch(e => {
+      report.error = `The point could not be removed yet: ${e.message}`;
+    });
+  }
+  if (game.report !== report) return;
+  report.busy = false;
+  render();
+  btnReportContinue.focus();
+}
+
+/**
+ * Removes the reported card from play. The turn does not advance, and the
+ * game is left in STARTED so NEW SONG works even if drawing a song fails.
+ * A lightning song has no card or point yet, so the round just stays beneath
+ * the dialog until continueAfterReport() replaces it.
+ * @param {Object} report - The report dialog state.
+ */
+function discardReportedCard(report) {
+  if (report.source === REPORT_SOURCE.LIGHTNING) return;
+  if (report.source === REPORT_SOURCE.WRONG) {
+    wrongPopup.classList.add('hidden');
+  } else {
+    const { timeline } = currentPlayer();
+    const idx = timeline.findLastIndex(c => !c.isReference && c.track_id === report.trackId);
+    if (idx !== -1) timeline.splice(idx, 1);
+    report.scoreOwed = true;
+  }
+  game.currentTrack = null;
+  game.lastRevealedTrackId = null;
+  game.placedAtIndex = null;
+  game.awaitingNextTurn = false;
+  game.showAddWildcard = false;
+  game.phase = PHASE.STARTED;
+}
+
+/** Takes back the point earned by a reported card. Wildcards are kept. */
+async function takeBackPoint(report) {
+  const data = await api.removeScore();
+  if (game.report !== report) return;
+  syncPlayersFromResponse(data);
+  report.scoreOwed = false;
+}
+
+/**
+ * Draws the next song for the same player and closes the dialog. After a
+ * lightning report the song opens a new lightning round instead.
+ */
+async function continueAfterReport() {
+  const report = game.report;
+  if (!report || report.busy || report.step !== REPORT_STEP.DONE) return;
+  report.busy = true;
+  render();
+
+  const failures = [];
+  if (report.scoreOwed) {
+    await takeBackPoint(report).catch(e => failures.push(`The point could not be removed: ${e.message}`));
+  }
+  let track = null;
+  try {
+    track = await api.getSong();
+  } catch (e) {
+    failures.push(e.message);
+  }
+  if (game.report !== report) return;
+
+  game.report = null;
+  const lightning = report.source === REPORT_SOURCE.LIGHTNING;
+  if (track) {
+    if (lightning) startLightning(track);
+    else startPlacing(track);
+  } else if (lightning) {
+    abandonTurnDraw();
+  }
+  render();
+  if (failures.length) showError(failures.join(' '));
+  if (!track) btnNewSong.focus();
+  else (lightning ? btnLightningStart : btnPlayPause).focus();
+}
+
+/** Re-renders the report dialog from game.report. */
+function renderReport() {
+  const report = game.report;
+  reportConfirmPopup.classList.toggle('hidden', !report);
+
+  const step = report?.step ?? REPORT_STEP.CHOOSE;
+  reportSteps.forEach(el => el.classList.toggle('hidden', el.dataset.reportStep !== step));
+  reportConfirmPopup.setAttribute('aria-labelledby', `report-${step}-heading`);
+  const describedBy = {
+    [REPORT_STEP.CHOOSE]: 'report-choose-track',
+    [REPORT_STEP.CONFIRM]: reportConfirmMessage.id,
+    [REPORT_STEP.DONE]: reportDoneMessage.id,
+  };
+  reportConfirmPopup.setAttribute('aria-describedby', describedBy[step]);
+
+  setText(reportYearError, report?.yearError ?? '');
+  reportYearError.classList.toggle('hidden', !report?.yearError);
+  reportYearInput.setAttribute('aria-invalid', String(Boolean(report?.yearError)));
+  if (report?.yearError) reportYearInput.setAttribute('aria-describedby', reportYearError.id);
+  else reportYearInput.removeAttribute('aria-describedby');
+
+  setText(reportError, report?.error ?? '');
+  reportError.classList.toggle('hidden', !report?.error);
+
+  reportConfirmPopup.querySelectorAll('button, input').forEach(el => {
+    el.disabled = Boolean(report?.busy);
+  });
+  if (!report) return;
+
+  reportTrackName.textContent = report.name;
+  reportTrackArtist.textContent = report.artist;
+  reportTrackYear.textContent = report.year;
+  reportYearInput.max = report.maxYear;
+
+  const title = document.createElement('em');
+  title.textContent = report.name;
+  const pointNote = report.source === REPORT_SOURCE.CORRECT ? ' You will lose the point for this card.' : '';
+
+  if (step === REPORT_STEP.CONFIRM) {
+    const parts = {
+      [REPORT_ACTION.CORRECT]: ['Change the year of ', title, ` from ${report.year} to ${report.newYear}?`],
+      [REPORT_ACTION.DELETE]: ['Delete ', title, '? It will be removed from your song library.'],
+      [REPORT_ACTION.REVIEW]: ['Report ', title, ' for later review? It will not be played until reviewed.'],
+    }[report.action];
+    reportConfirmMessage.replaceChildren(...parts, pointNote);
+  } else if (step === REPORT_STEP.DONE) {
+    const parts = {
+      [REPORT_ACTION.CORRECT]: [`Year changed to ${report.newYear}. The song can appear in future games.`],
+      [REPORT_ACTION.DELETE]: [title, ' was deleted.'],
+      [REPORT_ACTION.REVIEW]: [title, ' was reported for later review.'],
+    }[report.action];
+    reportDoneMessage.replaceChildren(...parts);
+  }
+}
+
+btnWrongReport.addEventListener('click', () => {
+  if (game.currentTrack) openReport(REPORT_SOURCE.WRONG, game.currentTrack);
+});
+
+btnReportCard.addEventListener('click', () => {
+  const card = currentPlayer()?.timeline.findLast(
+    c => !c.isReference && c.track_id === game.lastRevealedTrackId,
+  );
+  if (card) openReport(REPORT_SOURCE.CORRECT, card);
+});
+
+reportYearForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const report = game.report;
+  if (!report || report.busy) return;
+  const value = reportYearInput.value;
+  report.yearError = validateReportYear(value);
+  if (report.yearError) {
+    render();
+    reportYearInput.focus();
+    return;
+  }
+  report.newYear = Number(value);
+  askReportConfirmation(REPORT_ACTION.CORRECT);
+});
+
+reportYearInput.addEventListener('input', () => {
+  if (!game.report?.yearError) return;
+  game.report.yearError = '';
+  render();
+});
+
+btnReportDelete.addEventListener('click', () => askReportConfirmation(REPORT_ACTION.DELETE));
+btnReportReview.addEventListener('click', () => askReportConfirmation(REPORT_ACTION.REVIEW));
+btnReportCancel.addEventListener('click', cancelReport);
+btnReportConfirmYes.addEventListener('click', submitReport);
+btnReportContinue.addEventListener('click', continueAfterReport);
+
+btnReportConfirmNo.addEventListener('click', () => {
+  const { action } = game.report;
+  Object.assign(game.report, { step: REPORT_STEP.CHOOSE, error: '' });
+  render();
+  ({
+    [REPORT_ACTION.CORRECT]: reportYearInput,
+    [REPORT_ACTION.DELETE]: btnReportDelete,
+    [REPORT_ACTION.REVIEW]: btnReportReview,
+  })[action].focus();
+});
+
+/**
+ * Keeps Tab and Shift+Tab inside a dialog.
+ * @param {KeyboardEvent} e - A Tab keydown.
+ * @param {HTMLElement} dialog - The open dialog.
+ */
+function trapFocus(e, dialog) {
+  const items = Array.from(dialog.querySelectorAll('input, button'))
+    .filter(el => !el.disabled && el.offsetParent !== null);
+  e.preventDefault();
+  if (!items.length) return;
+  const idx = items.indexOf(document.activeElement);
+  let next = idx + (e.shiftKey ? -1 : 1);
+  if (idx === -1) next = e.shiftKey ? items.length - 1 : 0;
+  items[(next + items.length) % items.length].focus();
+}
+
+// The report dialog sits above a lightning round, so it takes the keys first.
+// Escape cancels a report but never closes a lightning round.
+document.addEventListener('keydown', (e) => {
+  const dialog = (game.report && reportConfirmPopup) || (game.lightning && lightningPopup);
+  if (!dialog) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    cancelReport();
+  } else if (e.key === 'Tab') {
+    trapFocus(e, dialog);
   }
 });
 
 // ─── NEXT TURN ─────────────────────────────────────────────────────────────
 
-btnNextTurn.addEventListener('click', async () => {
-  btnNextTurn.disabled = true;
+/**
+ * Ends the current turn, then starts a lightning round or draws the next song.
+ * If the turn cannot be advanced the screen is left as is for a retry. If it
+ * advanced but drawing failed, falls back to STARTED so no player is skipped.
+ */
+async function advanceTurn() {
+  const { players } = game;
+  let turnAdvanced = false;
   hideError();
   try {
     if (game.playState === PLAY.PLAYING) {
       await api.pause();
+      if (game.players !== players) return;
       game.playState = PLAY.IDLE;
     }
     const data = await api.nextTurn();
+    if (game.players !== players) return;
+    turnAdvanced = true;
     syncPlayersFromResponse(data);
     game.awaitingNextTurn = false;
+    game.lastRevealedTrackId = null;
 
-    game.currentTrack = await api.getSong();
-    game.phase = PHASE.PLACING;
-    game.placedAtIndex = null;
-    game.playState = PLAY.IDLE;
-    game.showAddWildcard = false;
+    const lightning = isLightningDue();
+    const track = await api.getSong();
+    if (game.players !== players) return;
+    wrongPopup.classList.add('hidden');
+    if (lightning) {
+      game.lightningCount += 1;
+      startLightning(track);
+    } else {
+      startPlacing(track);
+    }
     render();
+    if (lightning) btnLightningStart.focus();
   } catch (e) {
+    if (game.players !== players) return;
+    if (turnAdvanced) {
+      wrongPopup.classList.add('hidden');
+      abandonTurnDraw();
+      render();
+      btnNewSong.focus();
+    }
     showError(e.message);
+  }
+}
+
+/** Leaves the current player with no song in play, so NEW SONG draws one. */
+function abandonTurnDraw() {
+  game.lightning = null;
+  game.currentTrack = null;
+  game.placedAtIndex = null;
+  game.awaitingNextTurn = false;
+  game.showAddWildcard = false;
+  game.playState = PLAY.IDLE;
+  game.phase = PHASE.STARTED;
+}
+
+btnNextTurn.addEventListener('click', async () => {
+  btnNextTurn.disabled = true;
+  btnReportCard.disabled = true;
+  try {
+    await advanceTurn();
   } finally {
     btnNextTurn.disabled = false;
+    btnReportCard.disabled = false;
   }
+});
+
+// ─── LIGHTNING ROUND ───────────────────────────────────────────────────────
+
+/**
+ * Whether the turn that just started should open with a lightning round. A game
+ * has at most winScore of them; replacements after a report are not counted.
+ */
+function isLightningDue() {
+  return game.players.length > 1
+    && game.lightningCount < game.winScore
+    && game.lightningEnabled
+    && Math.random() < LIGHTNING_PROBABILITY;
+}
+
+/**
+ * Opens a lightning round on its INTRO step with a new random guessing order.
+ * The song is kept in game.lightning so the regular controls never see it.
+ * @param {Object} track - A TrackResponse.
+ */
+function startLightning(track) {
+  game.phase = PHASE.LIGHTNING;
+  game.currentTrack = null;
+  game.placedAtIndex = null;
+  game.playState = PLAY.IDLE;
+  game.showAddWildcard = false;
+  game.lightning = {
+    track,
+    order: shuffle([...game.players.keys()]), // player indices, in guessing order
+    guesses: [],                              // years, parallel to order
+    step: LIGHTNING_STEP.INTRO,
+    inputError: '',
+    error: '',
+    busy: false,                              // a request is in flight
+  };
+}
+
+/** Position in the guessing order of the exact guess, or -1 if nobody got it. */
+function lightningWinnerPosition(round) {
+  return round.guesses.indexOf(parseInt(round.track.year, 10));
+}
+
+/**
+ * Locks the guess of the player whose turn it is to guess.
+ * @param {HTMLInputElement} input - That player's year input.
+ */
+function lockGuess(input) {
+  const round = game.lightning;
+  if (!round || round.step !== LIGHTNING_STEP.GUESS) return;
+
+  const value = input.value.trim();
+  const year = Number(value);
+  const taken = round.guesses.indexOf(year);
+  round.inputError = validateYear(value, new Date().getFullYear())
+    || (taken === -1 ? '' : `${game.players[round.order[taken]].name} already guessed ${year}.`);
+
+  if (round.inputError) {
+    render();
+    input.focus();
+    lightningInputError.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  input.value = value;
+  round.guesses.push(year);
+  render();
+  const next = lightningRows.querySelectorAll('input')[round.guesses.length];
+  (next ?? btnLightningSubmit).focus();
+}
+
+/** Plays or pauses the lightning song. */
+async function toggleLightningPlayback() {
+  const round = game.lightning;
+  if (!round || round.busy) return;
+  Object.assign(round, { busy: true, error: '' });
+  render();
+  try {
+    await togglePlayback(round.track.track_id);
+  } catch (e) {
+    round.error = e.message;
+  }
+  if (game.lightning !== round) return;
+  round.busy = false;
+  render();
+}
+
+/**
+ * Closes the round: awards the point to an exact guess, then either ends the game
+ * or draws the next song for the current player. A failed score request keeps
+ * the result open for a retry; once it succeeds the round cannot be replayed.
+ */
+async function continueLightning() {
+  const round = game.lightning;
+  if (!round || round.busy || game.report || round.step !== LIGHTNING_STEP.RESULT) return;
+  Object.assign(round, { busy: true, error: '' });
+  render();
+
+  if (game.playState === PLAY.PLAYING) {
+    // A failed pause must not block the point; the next song replaces the audio.
+    await api.pause().catch(() => {});
+    if (game.lightning !== round) return;
+    game.playState = PLAY.IDLE;
+  }
+
+  const position = lightningWinnerPosition(round);
+  if (position !== -1) {
+    const playerIndex = round.order[position];
+    let data;
+    try {
+      data = await api.addScore(playerIndex);
+    } catch (e) {
+      if (game.lightning !== round) return;
+      Object.assign(round, { busy: false, error: `The point could not be added: ${e.message}` });
+      render();
+      return;
+    }
+    if (game.lightning !== round) return;
+    syncPlayersFromResponse(data);
+
+    const player = game.players[playerIndex];
+    const card = makeSongCard(player, round.track);
+    const later = player.timeline.findIndex(c => c.year > card.year);
+    player.timeline.splice(later === -1 ? player.timeline.length : later, 0, card);
+
+    if (player.score >= game.winScore) {
+      game.lightning = null;
+      declareWinner(player);
+      render();
+      return;
+    }
+  }
+
+  let track;
+  try {
+    track = await api.getSong();
+  } catch (e) {
+    if (game.lightning !== round) return;
+    abandonTurnDraw();
+    render();
+    showError(e.message);
+    btnNewSong.focus();
+    return;
+  }
+  if (game.lightning !== round) return;
+  game.lightning = null;
+  startPlacing(track);
+  render();
+  btnPlayPause.focus();
+}
+
+/**
+ * Builds the guessing order list and one guess form per player. Runs once per
+ * round so that later renders never wipe typed text or move focus.
+ * @param {Object|null} round - game.lightning.
+ */
+function buildLightningRound(round) {
+  const names = round ? round.order.map(i => game.players[i].name) : [];
+
+  lightningOrder.replaceChildren(...names.map(name => {
+    const item = document.createElement('li');
+    item.textContent = name;
+    return item;
+  }));
+
+  lightningRows.replaceChildren(...names.map((name, position) => {
+    const item = document.createElement('li');
+    const form = document.createElement('form');
+    form.className = 'lightning-row';
+    form.noValidate = true;
+
+    const label = document.createElement('label');
+    label.className = 'lightning-name';
+    label.htmlFor = `lightning-guess-${position}`;
+    label.textContent = name;
+
+    const input = document.createElement('input');
+    input.id = label.htmlFor;
+    input.className = 'lightning-input';
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.autocomplete = 'off';
+    input.placeholder = 'Year';
+
+    const ok = document.createElement('button');
+    ok.type = 'submit';
+    ok.className = 'btn-report-secondary lightning-ok';
+    ok.textContent = 'OK';
+    ok.setAttribute('aria-label', `Lock the guess of ${name}`);
+
+    const locked = document.createElement('span');
+    locked.className = 'lightning-locked';
+    locked.textContent = 'LOCKED';
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      lockGuess(input);
+    });
+    input.addEventListener('input', () => {
+      if (!game.lightning?.inputError) return;
+      game.lightning.inputError = '';
+      render();
+    });
+
+    form.append(label, input, ok, locked);
+    item.appendChild(form);
+    return item;
+  }));
+}
+
+/** Re-renders the lightning dialog from game.lightning. */
+function renderLightning() {
+  const round = game.lightning;
+  lightningPopup.classList.toggle('hidden', !round);
+  if (lightningRows.round !== round) {
+    buildLightningRound(round);
+    lightningRows.round = round;
+  }
+
+  const step = round?.step ?? LIGHTNING_STEP.INTRO;
+  lightningSteps.forEach(el => el.classList.toggle('hidden', el.dataset.lightningStep !== step));
+  lightningPopup.setAttribute('aria-labelledby', `lightning-${step}-heading`);
+
+  setText(lightningInputError, round?.inputError ?? '');
+  lightningInputError.classList.toggle('hidden', !round?.inputError);
+  setText(lightningError, round?.error ?? '');
+  lightningError.classList.toggle('hidden', !round?.error);
+
+  // aria-disabled rather than disabled, so a busy button keeps keyboard focus.
+  [btnLightningPlay, btnLightningReport, btnLightningContinue].forEach(btn => {
+    btn.setAttribute('aria-disabled', String(Boolean(round?.busy)));
+  });
+  btnLightningPlay.innerHTML = playPauseLabel();
+
+  lightningRows.querySelectorAll('.lightning-row').forEach((row, position) => {
+    const input = row.querySelector('input');
+    const locked = position < round.guesses.length;
+    const active = position === round.guesses.length;
+    const invalid = active && Boolean(round.inputError);
+
+    row.classList.toggle('lightning-row--locked', locked);
+    input.disabled = !active;
+    row.querySelector('button').disabled = !active;
+    input.setAttribute('aria-invalid', String(invalid));
+    if (invalid) input.setAttribute('aria-describedby', lightningInputError.id);
+    else input.removeAttribute('aria-describedby');
+  });
+  btnLightningSubmit.disabled = !round || round.guesses.length < round.order.length;
+
+  // The answer is only written to the page once everyone has guessed.
+  const reveal = step === LIGHTNING_STEP.RESULT;
+  setText(lightningTrackName, reveal ? round.track.name : '');
+  setText(lightningTrackArtist, reveal ? round.track.artist : '');
+  setText(lightningTrackYear, reveal ? String(round.track.year) : '');
+
+  const winner = reveal ? lightningWinnerPosition(round) : -1;
+  lightningResults.replaceChildren(...(reveal ? round.order : []).map((playerIndex, position) => {
+    const item = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'lightning-name';
+    name.textContent = game.players[playerIndex].name;
+    const year = document.createElement('span');
+    year.className = 'lightning-guess';
+    year.textContent = round.guesses[position];
+    item.append(name, year);
+
+    if (position === winner) {
+      item.className = 'lightning-result--correct';
+      const tag = document.createElement('span');
+      tag.className = 'lightning-correct-tag';
+      tag.textContent = '✓ CORRECT';
+      item.appendChild(tag);
+    }
+    return item;
+  }));
+
+  let verdict = '';
+  if (reveal) {
+    verdict = winner === -1
+      ? 'Nobody guessed the year'
+      : `${game.players[round.order[winner]].name} wins the round!`;
+  }
+  setText(lightningWinner, verdict);
+}
+
+btnLightningStart.addEventListener('click', () => {
+  if (!game.lightning) return;
+  game.lightning.step = LIGHTNING_STEP.GUESS;
+  render();
+  btnLightningPlay.focus();
+});
+
+btnLightningSubmit.addEventListener('click', () => {
+  const round = game.lightning;
+  if (!round || round.guesses.length < round.order.length) return;
+  Object.assign(round, { step: LIGHTNING_STEP.RESULT, inputError: '' });
+  render();
+  // Start at the top so a short screen shows the answer before the buttons.
+  btnLightningContinue.focus({ preventScroll: true });
+  lightningCard.scrollTop = 0;
+});
+
+btnLightningPlay.addEventListener('click', toggleLightningPlayback);
+btnLightningContinue.addEventListener('click', continueLightning);
+btnLightningReport.addEventListener('click', () => {
+  const round = game.lightning;
+  if (round && !round.busy) openReport(REPORT_SOURCE.LIGHTNING, round.track);
 });
 
 // ─── Drag ──────────────────────────────────────────────────────────────────
@@ -458,9 +1238,13 @@ attachDragHandlers(currentCard);
 
 // ─── Render ────────────────────────────────────────────────────────────────
 
-/** Returns indices 0–9 in a uniformly random order (Fisher-Yates). */
+/** Returns indices 0–9 in a uniformly random order. */
 function shuffledColors() {
-  const arr = [...Array(10).keys()];
+  return shuffle([...Array(10).keys()]);
+}
+
+/** Shuffles an array in place (Fisher-Yates) and returns it. */
+function shuffle(arr) {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
@@ -474,6 +1258,8 @@ function render() {
   renderScore();
   wildcardCount.textContent = currentPlayer()?.wildcards ?? 0;
   updateUI();
+  renderLightning();
+  renderReport();
 }
 
 /**
@@ -523,7 +1309,20 @@ function renderTimeline() {
   const { phase, placedAtIndex } = game;
   const timeline = currentPlayer()?.timeline ?? [];
 
+  const needsTwoRows = timeline.length > 5;
+  timelineEl.classList.toggle('timeline--two-row', needsTwoRows);
+
+  let cardCount = 0;
+  let rowBreakInserted = false;
+
   for (let i = 0; i <= timeline.length; i++) {
+    if (needsTwoRows && !rowBreakInserted && cardCount === 5) {
+      const rowBreak = document.createElement('div');
+      rowBreak.className = 'tl-row-break';
+      timelineEl.appendChild(rowBreak);
+      rowBreakInserted = true;
+    }
+
     if (phase === PHASE.PLACING || (phase === PHASE.PLACED && placedAtIndex !== i)) {
       timelineEl.appendChild(makeDropZone(i));
     } else if (phase === PHASE.PLACED && placedAtIndex === i) {
@@ -534,6 +1333,7 @@ function renderTimeline() {
 
     if (i < timeline.length) {
       timelineEl.appendChild(makeTimelineCard(timeline[i]));
+      cardCount++;
     }
   }
 }
@@ -581,7 +1381,8 @@ function makeTimelineCard(card) {
 
     const artistEl = document.createElement('div');
     artistEl.className = 'tc-artist';
-    artistEl.textContent = card.artist;
+    const parts = card.artist ? card.artist.split(/,\s*/) : [];
+    artistEl.textContent = parts.length > 2 ? parts.slice(0, 2).join(', ') + '…' : (card.artist || '');
     el.appendChild(artistEl);
 
     if (card.album) {
@@ -621,9 +1422,7 @@ function updateUI() {
   btnReveal.disabled = phase !== PHASE.PLACED;
   btnReveal.title = 'Reveal the song year and check your placement';
 
-  btnPlayPause.innerHTML = game.playState === PLAY.PLAYING
-    ? '<span aria-hidden="true">⏸</span> PAUSE'
-    : '<span aria-hidden="true">▶</span> PLAY';
+  btnPlayPause.innerHTML = playPauseLabel();
 
   btnNewSong.classList.toggle('hidden', phase !== PHASE.STARTED || game.awaitingNextTurn);
   btnNextTurn.classList.toggle('hidden', phase !== PHASE.STARTED || !game.awaitingNextTurn);
@@ -649,6 +1448,8 @@ function updateUI() {
 
   btnAddWildcard.classList.toggle('hidden', !game.showAddWildcard || isWon);
   btnAddWildcard.title = 'Award a wildcard for naming the song title and artist';
+
+  btnReportCard.classList.toggle('hidden', !(phase === PHASE.STARTED && game.awaitingNextTurn));
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -685,6 +1486,11 @@ async function loadDevices() {
   } catch {
     showError('Could not load Spotify devices.');
   }
+}
+
+/** Sets text only when it changes, so live regions are not re-announced. */
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
 }
 
 function showError(msg) {
