@@ -17,6 +17,7 @@
   --radius-pill:       50px;
   --radius-card:       20px;
   --radius-panel:      12px;
+  --start-btn-width:   21.25rem;
 }
 
 *, *::before, *::after {
@@ -169,15 +170,6 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1.5px solid var(--color-border-dim);
 }
 
-
-#btn-config {
-  font-size: 1.5rem;
-  padding: 1.25rem 3.5rem;
-  letter-spacing: 0.2em;
-  border: 1.5px solid var(--color-border-dim);
-  background: transparent;
-  color: var(--color-text);
-}
 
 #config-panel {
   display: flex;
@@ -1078,16 +1070,26 @@ button:disabled { opacity: 0.3; cursor: default; }
   gap: 1.5rem;
 }
 
+/* CONFIG sits outside .start-secondary (the config panel opens between them),
+   so both take the same width. Capped against the viewport, not the parent:
+   #start-screen is sized by its content. */
+#btn-config,
+.start-secondary {
+  width: min(var(--start-btn-width), 100vw - 2rem);
+}
+
 /* Lets CATALOG stretch through its tooltip wrapper to the column width. */
 .start-secondary .btn-device-tip {
   display: flex;
   flex-direction: column;
 }
 
+#btn-config,
 #btn-catalog,
 #btn-how-to-play {
   font-size: 1.5rem;
-  padding: 1.25rem 2.5rem;
+  line-height: 1.3; /* keeps the emoji and text glyph icons the same height */
+  padding: 1.25rem 0.75rem;
   letter-spacing: 0.2em;
   background: transparent;
   color: var(--color-text);
