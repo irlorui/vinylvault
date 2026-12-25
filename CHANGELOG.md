@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [1.3.1] — 2026-12-25
+## [1.4.0] — 2026-12-25
 
 ### Added
 - Lightning rounds for 2 or more players — each turn has a 15% chance of ending in a round where everyone guesses the exact year of one song; an exact guess wins the point and the card. On by default, can be turned off in CONFIG
