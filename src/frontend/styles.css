@@ -611,12 +611,12 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1.5px solid var(--color-error);
 }
 
-/* Low-emphasis: right-aligned below the controls, pinned to the corner when there is room. */
+/* Red like the other report button: right-aligned below the controls, pinned to the corner when there is room. */
 #btn-report-card {
   align-self: flex-end;
   background: transparent;
-  color: var(--color-text-dim);
-  border: 1.5px solid var(--color-border-dim);
+  color: var(--color-error-text);
+  border: 1.5px solid var(--color-error);
   padding: 0.6rem 1.25rem;
   font-size: 0.85rem;
 }
