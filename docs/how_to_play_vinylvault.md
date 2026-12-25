@@ -185,7 +185,7 @@ SKIP is greyed out when the current player's wildcard count is zero.
 
 ## ⚡ Lightning rounds
 
-With 2 or more players, a lightning round can start after everyone has had a turn (25% chance each time, with no limit per game). All players guess the **exact year** of the same song.
+With 2 or more players, every time a turn ends there is a 15% chance that a lightning round starts before the next player's turn. A game can have as many lightning rounds as its **Points to win** (10 by default). All players guess the **exact year** of the same song.
 
 1. A popup announces the round and shows the **guessing order**, which is random every time. Click **START**.
 2. Click **PLAY** to hear the song. In order, each player types a year and confirms it. Two players can't guess the same year.
@@ -194,9 +194,9 @@ With 2 or more players, a lightning round can start after everyone has had a tur
 - 🟢 **Someone guessed the exact year.** They score a point and the card joins their timeline. This can win them the game!
 - 🔴 **Nobody guessed it.** Nobody scores.
 
-Click **CONTINUE** to go back to the normal turns.
+Click **CONTINUE** to go on with the next player's turn.
 
-If something is wrong with the song, click **REPORT SONG** before continuing (see [Reporting a song](#-reporting-a-song)). Nobody scores, and a new lightning round starts right away with another song.
+If something is wrong with the song, click **REPORT SONG** before continuing (see [Reporting a song](#-reporting-a-song)). Nobody scores, and a new lightning round starts right away with another song. It replaces the reported one, so it doesn't count towards the maximum.
 
 > 💡 Wildcards can't be earned or spent during a lightning round. You can turn lightning rounds off in **CONFIG**.
 
@@ -221,7 +221,7 @@ flowchart TD
 
     options -->|"NEXT TURN"| next["Next player's turn"]
     wrong -->|"NEXT TURN"| next
-    next --> lightning{"Everyone had a turn and<br/>a lightning round starts?"}
+    next --> lightning{"Lightning round?<br/>15% chance, 2+ players"}
     lightning -->|"no: new song"| drawn
     lightning -->|"yes"| guess["⚡ All players guess<br/>the exact year"]
     guess -->|"SUBMIT"| result["Song revealed<br/>exact guess: card and score + 1"]

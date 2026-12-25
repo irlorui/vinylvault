@@ -23,7 +23,7 @@ const LIGHTNING_STEP = Object.freeze({
   INTRO: 'intro', GUESS: 'guess', RESULT: 'result',
 });
 
-const LIGHTNING_PROBABILITY = 0.25; // chance after each full round of turns
+const LIGHTNING_PROBABILITY = 0.15; // chance at the end of every turn
 const MIN_REPORT_YEAR = 1900;
 
 // ─── API client ────────────────────────────────────────────────────────────
@@ -96,6 +96,7 @@ const game = {
   showAddWildcard: false,
   report: null,             // open report dialog state, see openReport()
   lightning: null,          // open lightning round state, see startLightning()
+  lightningCount: 0,        // rounds opened by a turn ending; capped at winScore
   lightningEnabled: document.getElementById('lightning-select').value === 'on',
   winScore: parseInt(document.getElementById('win-score-select').value, 10), // read before DOM refs freeze
 };
@@ -249,6 +250,7 @@ btnStart.addEventListener('click', async () => {
       colorPool: shuffledColors(),
     }));
     game.currentPlayerIndex = data.current_player_index;
+    game.lightningCount = 0;
     game.phase = PHASE.STARTED;
     game.showAddWildcard = false;
 
@@ -453,6 +455,7 @@ function resetGame() {
   reportYearForm.reset();
   renderReport();
   game.lightning = null;
+  game.lightningCount = 0;
   renderLightning();
   startScreen.classList.remove('hidden');
   btnStart.disabled = !deviceSelect.value;
@@ -873,8 +876,12 @@ async function advanceTurn() {
     const track = await api.getSong();
     if (game.players !== players) return;
     wrongPopup.classList.add('hidden');
-    if (lightning) startLightning(track);
-    else startPlacing(track);
+    if (lightning) {
+      game.lightningCount += 1;
+      startLightning(track);
+    } else {
+      startPlacing(track);
+    }
     render();
     if (lightning) btnLightningStart.focus();
   } catch (e) {
@@ -913,10 +920,13 @@ btnNextTurn.addEventListener('click', async () => {
 
 // ─── LIGHTNING ROUND ───────────────────────────────────────────────────────
 
-/** Whether the turn that just started should open with a lightning round. */
+/**
+ * Whether the turn that just started should open with a lightning round. A game
+ * has at most winScore of them; replacements after a report are not counted.
+ */
 function isLightningDue() {
   return game.players.length > 1
-    && game.currentPlayerIndex === 0
+    && game.lightningCount < game.winScore
     && game.lightningEnabled
     && Math.random() < LIGHTNING_PROBABILITY;
 }

@@ -135,7 +135,7 @@ docs/
 idle → started → placing → placed → started  (correct reveal → NEXT TURN or NEW SONG)
                                   → wrong → started  (wrong reveal: popup with NEXT TURN / REPORT SONG)
                           → won  (score reaches game.winScore)
-end of turn, back at player 0 → lightning → placing  (or → won)
+end of any turn → lightning → placing  (or → won)
 ```
 
 - **`idle`**: only START button shown
@@ -156,7 +156,7 @@ After a correct reveal the current player's turn doesn't end immediately — `ga
 
 Reporting (REPORT SONG, after a right or wrong card) opens a three-step dialog (`REPORT_STEP`: choose → confirm → done) driven by `game.report` and `renderReport()`. A successful report discards the card, takes back its point if it had scored, and lets the same player draw again.
 
-**Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): `advanceTurn()` rolls `LIGHTNING_PROBABILITY` when play returns to player 0. State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
+**Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): `advanceTurn()` rolls `LIGHTNING_PROBABILITY` (15%) at the end of every turn, up to `game.winScore` rounds per game (`game.lightningCount`; replacements after a report don't count). State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
 
 ## Frontend structure (script.js)
 
