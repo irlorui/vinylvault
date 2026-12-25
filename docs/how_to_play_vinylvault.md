@@ -136,7 +136,7 @@ Is the year wrong, or does a song not belong in the game? You can report it righ
 - **After a correct reveal:** click **REPORT SONG**.
 - **After a wrong reveal:** click **REPORT SONG** in the popup.
 
-TODO: add a screenshot
+![Report Pop-up window](images/report_song_popup.png)
 
 Then choose what to do with the song:
 
@@ -187,9 +187,13 @@ SKIP is greyed out when the current player's wildcard count is zero.
 
 With 2 or more players, every time a turn ends there is a 15% chance that a lightning round starts before the next player's turn. A game can have as many lightning rounds as its **Points to win** (10 by default). All players guess the **exact year** of the same song.
 
+![Lightning round pop-up window](images/lightning_round_starter.png)
+
 1. A popup announces the round and shows the **guessing order**, which is random every time. Click **START**.
 2. Click **PLAY** to hear the song. In order, each player types a year and confirms it. Two players can't guess the same year.
 3. When everyone has guessed, click **SUBMIT** to reveal the song.
+
+![Lightning round Player inputs](images/lightning_round_inputs.png)
 
 - 🟢 **Someone guessed the exact year.** They score a point and the card joins their timeline. This can win them the game!
 - 🔴 **Nobody guessed it.** Nobody scores.
