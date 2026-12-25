@@ -10,6 +10,12 @@ from src.etl.reported_songs import ReportAction
 _EARLIEST_REPORT_YEAR = 1900
 
 
+class EnvironmentResponse(BaseModel):
+    """Which environment the server is running in."""
+
+    is_dev: bool
+
+
 class TrackResponse(BaseModel):
     """API response model for a Spotify track."""
 

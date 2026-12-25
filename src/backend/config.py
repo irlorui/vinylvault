@@ -28,6 +28,11 @@ class Settings(BaseSettings):
         """Path of the reported-songs script, kept next to the database in use."""
         return Path(self.duckdb_filepath).with_name("reported_songs.sql")
 
+    @property
+    def is_dev(self) -> bool:
+        """True when the database in use is in a folder named ``dev``."""
+        return Path(self.duckdb_filepath).parent.name == "dev"
+
     def playlist_id_list(self) -> list[str]:
         """Return playlist IDs as a list, split from the comma-separated string."""
         return [p.strip() for p in self.playlist_ids.split(",") if p.strip()]

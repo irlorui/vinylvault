@@ -47,7 +47,7 @@ migrate:
 # Start the FastAPI dev server against the dev DB
 dev-run:
 	@echo "Starting VinylVault (DEV) at http://127.0.0.1:8000 ..."
-	DUCKDB_FILEPATH=data/dev/vinylvault.duckdb uv run uvicorn src.backend.main:app --reload --host 127.0.0.1
+	DUCKDB_FILEPATH=data/dev/vinylvault.duckdb PLAYLIST_CSV_FILEPATH=data/dev/playlists.csv uv run uvicorn src.backend.main:app --reload --host 127.0.0.1
 
 # Run ETL pipeline against the dev DB (uses data/dev/playlists.csv)
 dev-etl:

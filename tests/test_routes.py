@@ -959,3 +959,15 @@ def test_report_writes_database_and_script(cached_client, tmp_path):
     db.close()
     assert row == (1975, "reviewed")
     assert "release_year = 1975" in script.read_text("utf-8")
+
+
+# ─── GET /api/environment ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("is_dev", [True, False])
+def test_environment_reports_dev_flag(client, is_dev):
+    with patch("src.backend.main.get_settings") as settings:
+        settings.return_value.is_dev = is_dev
+        res = client.get("/api/environment")
+    assert res.status_code == 200
+    assert res.json() == {"is_dev": is_dev}

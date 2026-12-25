@@ -24,6 +24,7 @@ from src.analytics.routes import router as analytics_router
 from src.backend.config import get_settings
 from src.backend.models import (
     DeviceResponse,
+    EnvironmentResponse,
     GameFilterRequest,
     InitPlayersRequest,
     PlayersResponse,
@@ -180,6 +181,12 @@ def get_device_id(request: Request) -> str | None:
 
 
 # ─── Game routes ───────────────────────────────────────────────────────────
+
+
+@app.get("/api/environment", response_model=EnvironmentResponse)
+async def get_environment() -> EnvironmentResponse:
+    """Tell the frontend whether the dev database is in use."""
+    return EnvironmentResponse(is_dev=get_settings().is_dev)
 
 
 @app.get("/api/reference-year", response_model=ReferenceYearResponse)

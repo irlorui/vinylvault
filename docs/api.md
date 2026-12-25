@@ -8,6 +8,19 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 
 ## Endpoints
 
+### GET /api/environment
+
+**Description:** Tell the frontend whether the app is using the dev database, so it can show the DEV badge.
+
+**Response:** `200` — `EnvironmentResponse`
+
+#### Response body
+| Field | Type | Description |
+|-------|------|-------------|
+| `is_dev` | `bool` | `true` when the folder containing `DUCKDB_FILEPATH` is named `dev` |
+
+---
+
 ### GET /api/reference-year
 
 **Description:** Return a random anchor year for the game timeline.

@@ -37,7 +37,7 @@ src/
     config.py     # loads .config/.env via pydantic-settings; Settings class + @lru_cache get_settings()
     models.py     # Pydantic response models: TrackResponse, ReferenceYearResponse, DeviceResponse,
                   # PlayerState, PlayersResponse, InitPlayersRequest, PlaylistInfo, GameFilterRequest,
-                  # ReportSongRequest (action + validated year)
+                  # ReportSongRequest (action + validated year), EnvironmentResponse
     score.py      # GameScore (reset/add/remove), GameWildcard (add/use/reset), Player, and GamePlayers classes
     spotify.py    # get_spotify_client() factory, fetch_all_tracks_enriched, get_playlist_name,
                   # get_random_track(tracks), get_devices, play_track, pause_track, resume_track;
@@ -73,6 +73,7 @@ src/
   frontend/
     index.html / script.js / styles.css   # main game UI, served at "/" by StaticFiles
     catalog.html                           # Song Catalog page with charts and multi-filter support
+    env-badge.js                           # shows the DEV badge in both headers when is_dev
     assets/vinyl-mark.svg                  # shared SVG asset
 data/
   vinylvault.duckdb      # DuckDB database (created on first run, gitignored)
@@ -99,6 +100,7 @@ docs/
 
 | Method | Path | Description |
 |--------|------|-------------|
+| `GET`  | `/api/environment` | `is_dev`: whether the database in use is in a `dev` folder (`EnvironmentResponse`) |
 | `GET`  | `/api/reference-year` | Random anchor year 1960–now (`ReferenceYearResponse`) |
 | `GET`  | `/api/song` | Random track, optional `?playlists=id1,id2&exclude=id1,id2` (`TrackResponse`) |
 | `GET`  | `/api/playlists` | All active playlists (`list[PlaylistInfo]`) |
@@ -131,7 +133,7 @@ docs/
 
 ```
 idle → started → placing → placed → started  (correct reveal → NEXT TURN or NEW SONG)
-                                  → wrong → started  (wrong reveal: popup with NEXT TURN / REPORT)
+                                  → wrong → started  (wrong reveal: popup with NEXT TURN / REPORT SONG)
                           → won  (score reaches game.winScore)
 ```
 
@@ -150,7 +152,7 @@ idle → started → placing → placed → started  (correct reveal → NEXT TU
 
 After a correct reveal the current player's turn doesn't end immediately — `game.awaitingNextTurn` blocks NEW SONG and shows NEXT TURN instead, giving the player time to claim +1 WILDCARD first. Wrong reveals show a popup; its NEXT TURN button advances the turn.
 
-Reporting (REPORT / REPORT CARD) opens a three-step dialog (`REPORT_STEP`: choose → confirm → done) driven by `game.report` and `renderReport()`. A successful report discards the card, takes back its point if it had scored, and lets the same player draw again.
+Reporting (REPORT SONG, after a right or wrong card) opens a three-step dialog (`REPORT_STEP`: choose → confirm → done) driven by `game.report` and `renderReport()`. A successful report discards the card, takes back its point if it had scored, and lets the same player draw again.
 
 ## Frontend structure (script.js)
 

@@ -112,17 +112,17 @@ Click **REVEAL**. The game checks whether the song's actual release year fits th
 
 ### After a correct reveal
 
-The **+1 WILDCARD**, **NEXT TURN** and **REPORT CARD** buttons appear. The current player can:
+The **+1 WILDCARD**, **NEXT TURN** and **REPORT SONG** buttons appear. The current player can:
 1. Optionally click **+1 WILDCARD** if they (or someone else at the table) correctly named the song title **and** artist before the reveal.
 2. Click **NEXT TURN** to pass to the next player.
-3. Click **REPORT CARD** if something is wrong with the song (see [Reporting a song](#-reporting-a-song)).
+3. Click **REPORT SONG** if something is wrong with the song (see [Reporting a song](#-reporting-a-song)).
 
 ### After a wrong reveal
 
 A popup shows the song's title, artist and year. With 2 or more players it also announces who plays next.
 
 - Click **NEXT TURN** to end the turn and draw the next song.
-- Click **REPORT** if something is wrong with the song (see [Reporting a song](#-reporting-a-song)).
+- Click **REPORT SONG** if something is wrong with the song (see [Reporting a song](#-reporting-a-song)).
 
 ![VinylVault Correct Card](images/correct_card_placement.png)
 
@@ -184,58 +184,28 @@ SKIP is greyed out when the current player's wildcard count is zero.
 
 ## 🔄 Full game flow
 
-```
-         ┌─────────┐
-         │  START  │
-         └────┬────┘
-              │  fetch one reference year per player + init players
-              ▼
-    ┌───────────────────────────────┐
-    │  each player's timeline:      │  score = 1
-    │  [own REF year]               │
-    │  NEW SONG (Player 1's turn)   │
-    └────────────┬──────────────────┘
-                 │ click NEW SONG
-                 ▼
-    ┌──────────────────────────────┐
-    │  song card drawn             │  (face-down, draggable)
-    │  PLAY / PAUSE / SKIP         │  SKIP available if wildcards > 0
-    └──────┬──────────────┬────────┘
-           │              │ click SKIP (uses 1 wildcard)
-           │              └──────────► draw new song
-           │ drag to timeline
-           ▼
-    ┌──────────────────┐
-    │  card placed     │  REVEAL enabled
-    │  (re-drag to     │  PLAY / PAUSE still works
-    │   change mind)   │
-    └────────┬─────────┘
-             │ click REVEAL
-             ▼
-         ┌───┴───┐
-    ✅ correct?  ❌ wrong?
-         │              │
-         ▼              ▼
-  card stays in    card shakes red
-  timeline          and disappears
-  score + 1
-         │              │
-         ▼              ▼
-  [+1 WILDCARD?]   wrong popup:
-  [NEXT TURN]      [NEXT TURN]
-  [REPORT CARD?]   [REPORT?]
-         │              │   (reported: card discarded,
-         │              │    same player draws again)
-         └──────┬─────────┘
-                │  next player's turn
-                ▼
-         score = WIN?
-          ┌────┴────┐
-         YES        NO
-          │          │
-          ▼          ▼
-   🎉 [Name] wins!  NEW SONG
-   PLAY AGAIN
+```mermaid
+flowchart TD
+    start(["START"]) -->|"each player gets a reference year"| ready["Timeline with one REF card<br/>score = 1"]
+    ready -->|"NEW SONG"| drawn["Song card drawn, face down<br/>PLAY / PAUSE the song<br/>SKIP: use 1 wildcard for a new song"]
+    drawn -->|"drag to timeline"| placed["Card placed<br/>drag again to move it<br/>PLAY / PAUSE and SKIP still work"]
+    placed -->|"REVEAL"| check{"Does the year fit?"}
+
+    check -->|"✅ correct"| right["Card stays in the timeline<br/>score + 1"]
+    check -->|"❌ wrong"| wrong["Card is removed<br/>popup shows the song"]
+
+    right --> win{"Points to win reached?"}
+    win -->|"yes"| won(["🎉 Player wins!"])
+    won -->|"PLAY AGAIN"| start
+    win -->|"no"| options["Optional: +1 WILDCARD"]
+
+    options -->|"NEXT TURN"| next["Next player's turn"]
+    wrong -->|"NEXT TURN"| next
+    next -->|"new song"| drawn
+
+    options -->|"REPORT SONG"| report["Correct year, delete<br/>or report for later<br/>card and its point are removed"]
+    wrong -->|"REPORT SONG"| report
+    report -->|"CONTINUE: same player, new song"| drawn
 ```
 
 ---

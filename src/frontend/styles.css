@@ -11,6 +11,7 @@
   --color-pink:        #f0187a;
   --color-error:       #ff3b3b;
   --color-error-text:  #ff6b6b;
+  --color-warning:     #ffb000;  /* amber */
   --color-card-bg:     #e9e5dc;
   --color-card-border: #b0a898;
   --radius-pill:       50px;
@@ -79,6 +80,35 @@ main {
 }
 
 .spotify-logo-header { width: auto; height: 44px; }
+
+.header-left {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+#dev-badge {
+  background: var(--color-warning);
+  color: #111;
+  border-radius: var(--radius-pill);
+  padding: 0.35rem 1rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+/* No room beside the logo: hang the badge below it, out of flow, so neither
+   the header height nor the page width changes. */
+@media (max-width: 700px) {
+  #dev-badge {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    font-size: 0.9rem;
+  }
+}
 
 /* ─── Buttons ─────────────────────────────────────────────────────────────── */
 
@@ -960,6 +990,12 @@ button:disabled { opacity: 0.3; cursor: default; }
   white-space: nowrap;
 }
 
+@media (max-width: 420px) {
+  #wrong-popup-actions button {
+    padding-inline: 1.25rem;
+  }
+}
+
 #wrong-popup-actions [data-tooltip] {
   position: static;
 }
@@ -1036,7 +1072,16 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 /* ── Catalog page ────────────────────────────────────────────────────────── */
 
-#btn-catalog {
+.start-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+#btn-catalog,
+#btn-how-to-play {
   font-size: 1.5rem;
   padding: 1.25rem 2.5rem;
   letter-spacing: 0.2em;
@@ -1055,8 +1100,12 @@ button:disabled { opacity: 0.3; cursor: default; }
   transition: opacity 0.2s;
 }
 
-#btn-catalog:hover { opacity: 0.85; }
-#btn-catalog:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+#btn-how-to-play { text-decoration: none; }
+
+#btn-catalog:hover,
+#btn-how-to-play:hover { opacity: 0.85; }
+#btn-catalog:focus-visible,
+#btn-how-to-play:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 
 .btn-device-tip {
   position: relative;
