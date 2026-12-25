@@ -1074,10 +1074,14 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 .start-secondary {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
+  flex-direction: column;
   gap: 1.5rem;
+}
+
+/* Lets CATALOG stretch through its tooltip wrapper to the column width. */
+.start-secondary .btn-device-tip {
+  display: flex;
+  flex-direction: column;
 }
 
 #btn-catalog,
