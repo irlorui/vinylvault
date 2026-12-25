@@ -52,11 +52,13 @@ src/
                   # db_row_to_game_track (DB row → game dict)
     enricher.py   # enrich_genres: batch sp.artists() calls (50/batch) with DuckDB cache + 429 backoff
     pipeline.py   # run_etl orchestrator: fetch → enrich → transform → upsert → delete → replay
-                  # reported songs; mutates status dict;
+                  # reported songs → remove duplicates; mutates status dict;
                   # _fetch_max_added_at and _populate_tracks_artists handle Spotify fetching inline;
                   # _delete_songs_from_csv hard-deletes tracks in data/songs_to_delete.csv after every run
     reported_songs.py # record_report (DB change + script entry, all or nothing),
                   # apply_reported_songs (replays the script in one transaction)
+    duplicates.py # remove_duplicate_tracks: same title + same artists → keep the earliest year,
+                  # move playlist links to the kept track
     models.py     # ETLRunRequest (normalizes Spotify URIs/URLs), ETLStatusResponse,
                   # ActivatePlaylistRequest, ActivatePlaylistResponse
   analytics/
@@ -90,7 +92,7 @@ docs/
 
 **Key architectural detail:** the `spotipy.Spotify` client is blocking, so all calls go through `run_in_threadpool`. The lifespan initializes on `app.state`: `sp` (Spotify client), `tracks` (all tracks loaded from DuckDB at startup), `tracks_by_playlist` (per-playlist mapping from DuckDB), `playlists` (list of PlaylistInfo from DuckDB), `players` (GamePlayers — multi-player state), `device_id` (pinned playback device, starts as `None`), `etl_status` (dict polled by frontend), `played_ids` (set of track IDs already served in the current game — resets on `POST /api/players/init`), and `filtered_track_ids` (optional `set[str]` set via `POST /api/game/filter` to restrict the song pool to an analytics-derived subset; `None` means no filter). Spotipy is used only for playback, not track loading. `GET /api/song` makes no Spotify API call per request.
 
-**ETL pipeline:** `POST /api/etl/run` accepts a list of Spotify playlist URIs, starts the pipeline as a `BackgroundTask` (returns 202), and stores progress in `app.state.etl_status`. Frontend polls `GET /api/etl/status` every 2 s. The pipeline stores data in DuckDB (`data/vinylvault.duckdb`). Genres come from `sp.artists()` (not track objects) — fetched in batches of 50 and cached in `raw.artists`. After every ETL run, any tracks listed in `data/songs_to_delete.csv` (track_uri column) are hard-deleted from the DB; missing file is silently skipped. Last, `reported_songs.sql` is replayed in one transaction, because the upsert would otherwise undo year corrections and deletions; a failure sets the ETL status to `error`. `POST /api/playlists/activate` loads a DB playlist into `app.state.tracks` and `app.state.tracks_by_playlist` so it appears in the game CONFIG checkboxes without restarting. DuckDB must be populated via ETL before the server can serve songs.
+**ETL pipeline:** `POST /api/etl/run` accepts a list of Spotify playlist URIs, starts the pipeline as a `BackgroundTask` (returns 202), and stores progress in `app.state.etl_status`. Frontend polls `GET /api/etl/status` every 2 s. The pipeline stores data in DuckDB (`data/vinylvault.duckdb`). Genres come from `sp.artists()` (not track objects) — fetched in batches of 50 and cached in `raw.artists`. After every ETL run, any tracks listed in `data/songs_to_delete.csv` (track_uri column) are hard-deleted from the DB; missing file is silently skipped. Then `reported_songs.sql` is replayed in one transaction, because the upsert would otherwise undo year corrections and deletions; a failure sets the ETL status to `error`. Last, `remove_duplicate_tracks` deletes songs with the same title (lowercase, trimmed) and artists, keeping the earliest year; `in_review` songs are ignored. `POST /api/playlists/activate` loads a DB playlist into `app.state.tracks` and `app.state.tracks_by_playlist` so it appears in the game CONFIG checkboxes without restarting. DuckDB must be populated via ETL before the server can serve songs.
 
 **DuckDB quirks:** `DuckDBClient` uses `SELECT * FROM df` where `df` is a Python variable referenced by name — this is valid DuckDB Python API behavior (not a SQL injection risk, `df` is a local pandas DataFrame). The `# noqa: F841` suppresses the false-positive "unused variable" lint warning on those assignments. Schema is created via individual `execute()` calls (not `executescript()`, which is SQLite-only).
 

@@ -286,7 +286,7 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 #### Request body
 | Field | Type | Description |
 |-------|------|-------------|
-| `playlist_uris` | `list[str]` | 1–20 Spotify playlist URIs, URLs, or bare IDs |
+| `playlist_uris` | `list[str]` | 1–100 Spotify playlist URIs, URLs, or bare IDs |
 
 #### Response body
 | Field | Type | Description |

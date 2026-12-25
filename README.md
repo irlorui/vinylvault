@@ -66,8 +66,9 @@ src/
     spotify.py     # spotipy client, get_random_track, play/pause/resume
     main.py        # FastAPI app + static file serving; loads tracks from DuckDB at startup
   etl/
-    pipeline.py    # ETL orchestrator: fetch → enrich → transform → upsert → delete → replay reports
+    pipeline.py    # ETL orchestrator: fetch → enrich → transform → upsert → delete → replay reports → remove duplicates
     reported_songs.py # records player reports in reported_songs.sql and replays them
+    duplicates.py  # removes songs with the same title and artists, keeping the earliest year
     db.py          # DuckDBClient wrapper + migrations runner
     enricher.py    # genre enrichment via batched sp.artists() calls
     transformer.py # Spotify dicts → DB rows and DB rows → game format
