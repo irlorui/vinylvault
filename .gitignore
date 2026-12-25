@@ -11,3 +11,4 @@ htmlcov/
 data/*/*.duckdb*
 data/*/*.csv
 data/*.csv
+data/**/*.sql

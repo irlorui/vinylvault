@@ -66,7 +66,8 @@ src/
     spotify.py     # spotipy client, get_random_track, play/pause/resume
     main.py        # FastAPI app + static file serving; loads tracks from DuckDB at startup
   etl/
-    pipeline.py    # ETL orchestrator: fetch → enrich → transform → upsert
+    pipeline.py    # ETL orchestrator: fetch → enrich → transform → upsert → delete → replay reports
+    reported_songs.py # records player reports in reported_songs.sql and replays them
     db.py          # DuckDBClient wrapper + migrations runner
     enricher.py    # genre enrichment via batched sp.artists() calls
     transformer.py # Spotify dicts → DB rows and DB rows → game format
@@ -80,14 +81,17 @@ src/
   frontend/
     index.html / script.js / styles.css    # main game UI, served at "/" by StaticFiles
     catalog.html                           # Song Catalog page with charts and multi-filter support
+    env-badge.js                           # DEV badge in the header, for both pages
     assets/vinyl-mark.svg                  # shared SVG asset
 data/
   exe/
     vinylvault.duckdb  # production DuckDB database (gitignored)
     playlists.csv      # playlist IDs used by make etl / make migrate
+    reported_songs.sql # songs reported by players, replayed by the ETL (gitignored)
   dev/
     vinylvault.duckdb  # dev DuckDB database (gitignored)
     playlists.csv      # playlist IDs used by make dev-etl / make dev-migrate
+    reported_songs.sql # same, for the dev database (gitignored)
 docs/              # documentation
 ```
 
@@ -129,6 +133,8 @@ make dev-etl       # fetch and enrich tracks into dev DB
 # 2. Run the app against the dev DB
 make dev-run
 ```
+
+The page header shows a **DEV** badge whenever the database in use is in `data/dev/`, including when `.config/.env` points there and you use `make run`.
 
 The exe and dev databases are independent — ETL runs on one never affect the other.
 

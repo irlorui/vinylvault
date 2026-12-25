@@ -8,6 +8,19 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 
 ## Endpoints
 
+### GET /api/environment
+
+**Description:** Tell the frontend whether the app is using the dev database, so it can show the DEV badge.
+
+**Response:** `200` — `EnvironmentResponse`
+
+#### Response body
+| Field | Type | Description |
+|-------|------|-------------|
+| `is_dev` | `bool` | `true` when the folder containing `DUCKDB_FILEPATH` is named `dev` |
+
+---
+
 ### GET /api/reference-year
 
 **Description:** Return a random anchor year for the game timeline.
@@ -81,6 +94,42 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 **Description:** Add one point to the current player's score.
 
 **Response:** `200` — `PlayersResponse`
+
+---
+
+### POST /api/score/remove
+
+**Description:** Subtract one point from the current player's score (never below 1). Used when a correctly placed card is reported.
+
+**Response:** `200` — `PlayersResponse`
+
+---
+
+### POST /api/songs/{track_uri}/report
+
+**Description:** Correct, delete or flag a reported song. The change is applied to DuckDB and recorded in `reported_songs.sql`, which the ETL replays (see [ETL Pipeline](etl.md)). Either both succeed or neither changes.
+
+#### Request body
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `action` | `"correct"\|"delete"\|"review"` | — | What to do with the song |
+| `year` | `int\|null` | `null` | Correct release year, from 1900 to the current year (UTC). Required for `correct`, not allowed otherwise. Strings and decimals are rejected |
+
+| `action` | Database | Active game pool |
+|----------|----------|------------------|
+| `correct` | Sets `release_year` and `status = 'reviewed'` | Stays, with the new year. If already served, it is not drawn again until the next game |
+| `delete` | Deletes the track and its playlist and artist links | Removed |
+| `review` | Sets `status = 'in_review'` | Removed |
+
+**Response:** `204 No Content`
+
+#### Errors
+| Status | Meaning |
+|--------|---------|
+| `404` | Track not found in the database |
+| `409` | An ETL run is in progress |
+| `422` | Invalid action or year |
+| `500` | The report could not be saved; nothing was changed |
 
 ---
 

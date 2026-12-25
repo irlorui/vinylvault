@@ -1,5 +1,7 @@
 """Unit tests for config.py Settings and get_settings."""
 
+import pytest
+
 from src.backend.config import Settings, get_settings
 
 
@@ -30,3 +32,17 @@ def test_get_settings_returns_settings_instance():
 def test_get_settings_is_cached():
     """Repeated calls return the same cached object."""
     assert get_settings() is get_settings()
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("data/dev/vinylvault.duckdb", True),
+        ("data/exe/vinylvault.duckdb", False),
+        ("/srv/vinylvault/data/dev/vinylvault.duckdb", True),
+        ("data/vinylvault.duckdb", False),
+    ],
+)
+def test_is_dev_follows_database_folder(path, expected):
+    """is_dev is true only when the database's folder is named dev."""
+    assert Settings(duckdb_filepath=path).is_dev is expected

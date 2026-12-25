@@ -10,7 +10,7 @@ VinylVault's ETL pipeline fetches track and artist metadata from the Spotify API
 
 ```bash
 make etl              # run ETL using data/playlists.csv
-make migrate          # apply DB migrations only (no playlist fetch)
+make migrate          # apply DB migrations and reported songs only (no playlist fetch)
 ```
 
 ### Via CLI
@@ -38,7 +38,7 @@ When no arguments are given, the CLI reads from `data/playlists.csv` (see [CSV f
 
 | Flag | Description |
 |------|-------------|
-| `--migrate` | Apply DB migrations only; skip all playlist processing |
+| `--migrate` | Apply DB migrations and `reported_songs.sql` only; skip all playlist processing |
 | `--csv PATH` | Use a different CSV file (default: `data/playlists.csv`) |
 
 ### Via HTTP API
@@ -75,6 +75,8 @@ For each playlist the pipeline runs the following phases in order:
                               7. Replace playlist_tracks
                                           ↓
                               8. Delete songs_to_delete.csv entries
+                                          ↓
+                              9. Apply reported_songs.sql
 ```
 
 ### 1. Skip check
@@ -120,6 +122,30 @@ After all tracks are upserted, `_delete_songs_from_csv` reads `data/songs_to_del
 
 This provides a lightweight curation workflow: add unwanted track URIs to `data/songs_to_delete.csv` and they'll be permanently removed from the DB on the next ETL run.
 
+### 9. Apply reported songs (`src/etl/reported_songs.py`)
+
+When a player reports a song, the change is applied to DuckDB immediately and recorded in `reported_songs.sql`. The ETL replays that script as its last step, because the upsert in step 5 would otherwise restore Spotify's year or re-insert a deleted song.
+
+- **Location:** the same folder as the database in use (`data/exe/` or `data/dev/`). It is created on the first report and gitignored, so every developer has their own.
+- **One entry per song:** reporting a song again replaces its entry.
+- **One transaction:** if any statement fails, none are applied and the ETL run ends with status `error`. Don't add `BEGIN`, `COMMIT` or `ROLLBACK` to the script; it is rejected if you do.
+- **Always runs:** also when every playlist was skipped, and on `make migrate`. A missing file is ignored.
+
+```sql
+-- song: 7CHi4DtfK4heMlQaudCuHK | correct | 2026-12-25 | Suspicious Minds — Elvis Presley
+UPDATE raw.tracks SET release_year = 1969, status = 'reviewed' WHERE track_uri = '7CHi4DtfK4heMlQaudCuHK';
+```
+
+| Action | Statements |
+|--------|------------|
+| `correct` | `UPDATE` of `release_year`, with `status = 'reviewed'` |
+| `review` | `UPDATE` with `status = 'in_review'` |
+| `delete` | `DELETE` from `raw.tracks_artists`, `raw.playlist_tracks` and `raw.tracks` |
+
+**Reviewing a song that was reported for later:** stop the server, then edit the song's entry in the script. Set `status = 'reviewed'`, and add `release_year = <year>` if the year was wrong. Run `make migrate` (or `make dev-migrate`) and start the server again. Changing the status only in the database doesn't last, because the next ETL run applies the script again.
+
+**Undoing a deletion:** removing the entry only stops the song from being deleted again. It returns the next time the ETL fetches a playlist that contains it.
+
 ---
 
 ## Database schema
@@ -149,7 +175,7 @@ The database lives at `data/vinylvault.duckdb`. Migrations are in `src/etl/migra
 | `album_id` | `VARCHAR` | Spotify album ID |
 | `inserted_at` | `TIMESTAMP` | First inserted |
 | `updated_at` | `TIMESTAMP` | Last upserted |
-| `status` | `VARCHAR` | NULL = active; `'in_review'` = reported by player (excluded from games); `'reviewed'` = cleared (re-eligible) |
+| `status` | `VARCHAR` | NULL = active; `'in_review'` = reported by player (excluded from games); `'reviewed'` = year corrected or cleared (eligible for games) |
 
 #### `raw.artists`
 
@@ -225,6 +251,7 @@ One row per playlist per ETL run.
 | `src/etl/db.py` | `DuckDBClient` wrapper + `get_db_client()` singleton |
 | `src/etl/enricher.py` | Genre enrichment: batched `sp.artists()` with DB cache |
 | `src/etl/transformer.py` | `transform_tracks` (Spotify dicts → DB rows; filters compilations via `_is_compilation_album`, deduplicates cross-ID), `db_row_to_game_track` (DB row → game format) |
+| `src/etl/reported_songs.py` | `record_report` (apply a report and write it to the script), `apply_reported_songs` (replay the script in one transaction) |
 | `src/etl/models.py` | `ETLRunRequest` (validates/normalises URIs), `ETLStatusResponse` |
 | `src/utils/csv_reader.py` | `read_playlist_ids(path)` — reads `playlist_id` column from CSV |
 | `src/etl/migrations/` | SQL scripts applied by `DuckDBClient.run_migrations()` |

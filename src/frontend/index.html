@@ -16,6 +16,7 @@
         <div id="app-logo" role="img" aria-label="VinylVault" tabindex="0">
           <img src="assets/vinyl-mark.svg" alt="" class="logo-mark" aria-hidden="true"><span class="logo-vinyl">VINYL</span><span class="logo-vault">VAULT</span>
         </div>
+        <span id="dev-badge" class="hidden"><span aria-hidden="true">⚠</span> DEV</span>
       </div>
       <img src="assets/Spotify_logo.svg" alt="Spotify" class="spotify-logo-header" height="44">
     </header>
@@ -65,9 +66,12 @@
           </div>
         </div>
       </div>
-      <span class="btn-device-tip">
-        <button id="btn-catalog" disabled><span aria-hidden="true">🗂</span> CATALOG</button>
-      </span>
+      <div class="start-secondary">
+        <span class="btn-device-tip">
+          <button id="btn-catalog" disabled><span aria-hidden="true">🗂</span> CATALOG</button>
+        </span>
+        <a id="btn-how-to-play" href="https://github.com/irlorui/vinylvault/blob/main/docs/how_to_play_vinylvault.md" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">📖</span> HOW TO PLAY<span class="sr-only"> (opens in a new tab)</span></a>
+      </div>
       <span class="btn-device-tip">
         <button id="btn-start" disabled>START</button>
       </span>
@@ -112,27 +116,63 @@
           </div>
           <p id="wrong-popup-next"></p>
           <div id="wrong-popup-actions">
-            <button id="btn-wrong-report">REPORT</button>
-            <button id="btn-wrong-continue">CLOSE</button>
+            <button id="btn-wrong-report" data-tooltip="Fix the year, delete the song or report it for later">REPORT SONG</button>
+            <button id="btn-wrong-continue" data-tooltip="End your turn and draw the next song">NEXT TURN</button>
           </div>
         </div>
       </div>
 
-      <div id="report-confirm-popup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="report-confirm-heading">
+      <div id="report-confirm-popup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="report-choose-heading">
         <div id="report-confirm-card">
-          <p id="report-confirm-heading">Report this card?</p>
-          <p id="report-confirm-subtext">This will flag it for review and remove it from the current game.</p>
-          <div id="report-confirm-actions">
-            <button id="btn-report-confirm-yes">YES, REPORT</button>
-            <button id="btn-report-confirm-no">CANCEL</button>
-          </div>
+          <section id="report-step-choose" class="report-step" data-report-step="choose">
+            <h2 id="report-choose-heading" class="report-heading">Report this song</h2>
+            <div id="report-choose-track" class="report-track">
+              <p id="report-track-name"></p>
+              <p id="report-track-artist"></p>
+              <p id="report-track-year"></p>
+            </div>
+            <form id="report-year-form" novalidate>
+              <label class="config-label" for="report-year-input">CORRECT RELEASE YEAR</label>
+              <div class="report-year-row">
+                <input id="report-year-input" type="number" min="1900" step="1" inputmode="numeric" autocomplete="off">
+                <button id="btn-report-correct" type="submit">CORRECT YEAR</button>
+              </div>
+              <p id="report-year-error" class="error hidden" role="alert"></p>
+            </form>
+            <div class="report-actions">
+              <button id="btn-report-delete" class="btn-report-danger" type="button">DELETE SONG</button>
+              <button id="btn-report-review" class="btn-report-secondary" type="button">REPORT FOR LATER</button>
+            </div>
+            <div class="report-actions">
+              <button id="btn-report-cancel" class="btn-report-secondary" type="button">CANCEL</button>
+            </div>
+          </section>
+
+          <section id="report-step-confirm" class="report-step hidden" data-report-step="confirm">
+            <h2 id="report-confirm-heading" class="report-heading">Are you sure?</h2>
+            <p id="report-confirm-subtext" class="report-message"></p>
+            <div class="report-actions">
+              <button id="btn-report-confirm-yes" class="btn-report-danger" type="button">YES</button>
+              <button id="btn-report-confirm-no" class="btn-report-secondary" type="button">BACK</button>
+            </div>
+          </section>
+
+          <section id="report-step-done" class="report-step hidden" data-report-step="done">
+            <h2 id="report-done-heading" class="report-heading">Done</h2>
+            <p id="report-done-message" class="report-message"></p>
+            <div class="report-actions">
+              <button id="btn-report-continue" type="button">CONTINUE</button>
+            </div>
+          </section>
+
+          <p id="report-error" class="error hidden" role="alert"></p>
         </div>
       </div>
 
       <div id="staging-area">
         <div id="song-controls" class="hidden">
-          <button id="btn-play-pause" data-tooltip="Play or pause the song"><span class="btn-label"><span aria-hidden="true">▶</span> PLAY</span></button>
           <button id="btn-skip" class="hidden" disabled data-tooltip="Use a wildcard to skip"><span class="btn-label">SKIP</span></button>
+          <button id="btn-play-pause" data-tooltip="Play or pause the song"><span class="btn-label"><span aria-hidden="true">▶</span> PLAY</span></button>
           <button id="btn-reveal" disabled data-tooltip="Check your placement"><span class="btn-label">REVEAL</span></button>
         </div>
 
@@ -143,9 +183,10 @@
           <button id="btn-new-song" class="hidden">NEW SONG</button>
           <button id="btn-next-turn" class="hidden">NEXT TURN</button>
           <button id="btn-add-wildcard" class="hidden">+1 WILDCARD<span class="wc-icon" aria-hidden="true"> ✦ </span></button>
-          <button id="btn-report-card" class="hidden">REPORT CARD</button>
         </div>
       </div>
+
+      <button id="btn-report-card" class="hidden">REPORT SONG</button>
     </section>
 
     <p id="error-msg" class="error hidden" role="alert" aria-live="assertive"></p>
@@ -153,5 +194,6 @@
   </main>
 
   <script src="script.js"></script>
+  <script src="env-badge.js"></script>
 </body>
 </html>

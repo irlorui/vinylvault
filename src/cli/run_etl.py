@@ -8,6 +8,7 @@ from pathlib import Path
 from src.backend.config import get_settings
 from src.etl.db import DuckDBClient
 from src.etl.models import ETLRunRequest
+from src.etl.reported_songs import apply_reported_songs
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
 
@@ -17,7 +18,8 @@ _DEFAULT_CSV = Path(get_settings().playlist_csv_filepath)
 def main() -> None:
     """Run the ETL pipeline for one or more Spotify playlists.
 
-    Pass --migrate to only apply DB migrations without processing any playlists.
+    Pass --migrate to only apply DB migrations and the reported-songs script,
+    without processing any playlists.
     """
     parser = argparse.ArgumentParser(
         description="Run VinylVault ETL for one or more Spotify playlists."
@@ -31,7 +33,8 @@ def main() -> None:
     parser.add_argument(
         "--migrate",
         action="store_true",
-        help="Run DB migrations only, without fetching any playlists",
+        help="Run DB migrations and the reported-songs script only, "
+        "without fetching any playlists",
     )
     parser.add_argument(
         "--csv",
@@ -46,6 +49,7 @@ def main() -> None:
 
     if args.migrate:
         db.run_migrations()
+        apply_reported_songs(db, get_settings().reported_songs_sql_path)
         print("Migrations applied successfully.")
         return
 
@@ -99,6 +103,7 @@ def main() -> None:
         db,
         status,
         songs_to_delete_csv=Path(get_settings().songs_to_delete_csv_filepath),
+        reported_songs_sql=get_settings().reported_songs_sql_path,
     )
 
     if status["status"] == "error":

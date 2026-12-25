@@ -11,6 +11,7 @@
   --color-pink:        #f0187a;
   --color-error:       #ff3b3b;
   --color-error-text:  #ff6b6b;
+  --color-warning:     #ffb000;  /* amber */
   --color-card-bg:     #e9e5dc;
   --color-card-border: #b0a898;
   --radius-pill:       50px;
@@ -79,6 +80,35 @@ main {
 }
 
 .spotify-logo-header { width: auto; height: 44px; }
+
+.header-left {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+#dev-badge {
+  background: var(--color-warning);
+  color: #111;
+  border-radius: var(--radius-pill);
+  padding: 0.35rem 1rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+/* No room beside the logo: hang the badge below it, out of flow, so neither
+   the header height nor the page width changes. */
+@media (max-width: 700px) {
+  #dev-badge {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    font-size: 0.9rem;
+  }
+}
 
 /* ─── Buttons ─────────────────────────────────────────────────────────────── */
 
@@ -518,7 +548,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   background: #1a1a1a;
   border: 2px solid var(--color-error);
   border-radius: var(--radius-card);
-  padding: 2.5rem 3rem;
+  padding: 2.5rem clamp(1.25rem, 6vw, 3rem);
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -575,11 +605,40 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1.5px solid var(--color-border-dim);
 }
 
-#btn-wrong-report,
-#btn-report-card {
+#btn-wrong-report {
   background: transparent;
   color: var(--color-error-text);
   border: 1.5px solid var(--color-error);
+}
+
+/* Low-emphasis: right-aligned below the controls, pinned to the corner when there is room. */
+#btn-report-card {
+  align-self: flex-end;
+  background: transparent;
+  color: var(--color-text-dim);
+  border: 1.5px solid var(--color-border-dim);
+  padding: 0.6rem 1.25rem;
+  font-size: 0.85rem;
+}
+
+@media (min-width: 900px) and (min-height: 700px) {
+  /* Stretch the game screen so its corner is the bottom of the viewport. */
+  main:has(#game-screen:not(.hidden)) {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  #game-screen {
+    position: relative;
+    flex: 1 0 auto;
+  }
+
+  /* Out of flow, so showing or hiding it never moves the other controls. */
+  #btn-report-card {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+  }
 }
 
 /* ─── Report confirm popup ────────────────────────────────────────────────── */
@@ -598,41 +657,76 @@ button:disabled { opacity: 0.3; cursor: default; }
   background: #1a1a1a;
   border: 2px solid var(--color-error);
   border-radius: var(--radius-card);
-  padding: 2.5rem 3rem;
+  padding: clamp(1.25rem, 5vw, 2.5rem) clamp(1rem, 6vw, 3rem);
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  min-width: 280px;
-  max-width: 380px;
+  width: calc(100% - 2rem);
+  max-width: 34rem;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
-#report-confirm-heading {
+.report-step {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.report-heading {
   color: var(--color-error);
-  font-size: 1.1rem;
+  font-size: 1.25rem;
   letter-spacing: 0.15em;
   font-weight: 700;
   text-transform: uppercase;
 }
 
-#report-confirm-subtext {
-  font-size: 0.9rem;
-  color: var(--color-text-dim);
+#report-track-name { font-size: 1.4rem; font-weight: 700; }
+#report-track-artist,
+#report-track-year { font-size: 1rem; color: var(--color-text-dim); }
+
+.report-message { font-size: 1.15rem; line-height: 1.5; }
+
+#report-year-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
 }
 
-#report-confirm-actions {
+.report-year-row,
+.report-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   justify-content: center;
 }
 
-#btn-report-confirm-yes {
+#report-year-input {
+  width: 7rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1.5px solid var(--color-border-dim);
+  border-radius: var(--radius-panel);
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+#report-year-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+#report-year-input[aria-invalid="true"] { border-color: var(--color-error); }
+
+.btn-report-danger {
   background: transparent;
   color: var(--color-error-text);
   border: 1.5px solid var(--color-error);
 }
 
-#btn-report-confirm-no {
+.btn-report-secondary {
   background: transparent;
   color: var(--color-text);
   border: 1.5px solid var(--color-border-dim);
@@ -886,6 +980,34 @@ button:disabled { opacity: 0.3; cursor: default; }
   opacity: 1;
 }
 
+/* Wrong popup: tooltips sit below the button row, so they never cover the text
+   above it, and are centred on the row so they stay inside the card. */
+#wrong-popup-actions {
+  position: relative;
+}
+
+#wrong-popup-actions button {
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  #wrong-popup-actions button {
+    padding-inline: 1.25rem;
+  }
+}
+
+#wrong-popup-actions [data-tooltip] {
+  position: static;
+}
+
+#wrong-popup-actions [data-tooltip]::before {
+  top: calc(100% + 6px);
+  bottom: auto;
+  width: max-content;
+  max-width: 100%;
+  white-space: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-tooltip]::before {
     transition: none;
@@ -950,7 +1072,16 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 /* ── Catalog page ────────────────────────────────────────────────────────── */
 
-#btn-catalog {
+.start-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+#btn-catalog,
+#btn-how-to-play {
   font-size: 1.5rem;
   padding: 1.25rem 2.5rem;
   letter-spacing: 0.2em;
@@ -969,8 +1100,12 @@ button:disabled { opacity: 0.3; cursor: default; }
   transition: opacity 0.2s;
 }
 
-#btn-catalog:hover { opacity: 0.85; }
-#btn-catalog:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+#btn-how-to-play { text-decoration: none; }
+
+#btn-catalog:hover,
+#btn-how-to-play:hover { opacity: 0.85; }
+#btn-catalog:focus-visible,
+#btn-how-to-play:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 
 .btn-device-tip {
   position: relative;
