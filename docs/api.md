@@ -91,9 +91,19 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 
 ### POST /api/score/add
 
-**Description:** Add one point to the current player's score.
+**Description:** Add one point to a player's score. The turn does not change.
+
+#### Query parameters
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `player_index` | `int\|null` | `null` | Zero-based index of the player to score, `0` or greater. Omit to score the current player |
 
 **Response:** `200` — `PlayersResponse`
+
+#### Errors
+| Status | Meaning |
+|--------|---------|
+| `422` | `player_index` is negative or not an integer, or there is no player at that index (`"Player not found."`); no score changes |
 
 ---
 
@@ -276,7 +286,7 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 #### Request body
 | Field | Type | Description |
 |-------|------|-------------|
-| `playlist_uris` | `list[str]` | 1–20 Spotify playlist URIs, URLs, or bare IDs |
+| `playlist_uris` | `list[str]` | 1–100 Spotify playlist URIs, URLs, or bare IDs |
 
 #### Response body
 | Field | Type | Description |

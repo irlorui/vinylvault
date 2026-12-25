@@ -207,7 +207,8 @@ button:disabled { opacity: 0.3; cursor: default; }
   white-space: nowrap;
 }
 
-#win-score-select {
+#win-score-select,
+#lightning-select {
   background: transparent;
   color: #e0e0e0;
   border: none;
@@ -216,8 +217,15 @@ button:disabled { opacity: 0.3; cursor: default; }
   cursor: pointer;
 }
 
-#win-score-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
-#win-score-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
+#win-score-select:focus,
+#lightning-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
+#win-score-select:hover,
+#lightning-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
+
+.config-hint {
+  font-size: 0.8rem;
+  color: var(--color-text-dim);
+}
 
 #player-count-select {
   background: transparent;
@@ -592,9 +600,9 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 #btn-wrong-continue {
-  background: transparent;
-  color: var(--color-text);
-  border: 1.5px solid var(--color-border-dim);
+  background: var(--color-text);
+  color: #111;
+  border: 1.5px solid var(--color-text);
 }
 
 #btn-wrong-report {
@@ -603,12 +611,12 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1.5px solid var(--color-error);
 }
 
-/* Low-emphasis: right-aligned below the controls, pinned to the corner when there is room. */
+/* Red like the other report button: right-aligned below the controls, pinned to the corner when there is room. */
 #btn-report-card {
   align-self: flex-end;
   background: transparent;
-  color: var(--color-text-dim);
-  border: 1.5px solid var(--color-border-dim);
+  color: var(--color-error-text);
+  border: 1.5px solid var(--color-error);
   padding: 0.6rem 1.25rem;
   font-size: 0.85rem;
 }
@@ -722,6 +730,152 @@ button:disabled { opacity: 0.3; cursor: default; }
   background: transparent;
   color: var(--color-text);
   border: 1.5px solid var(--color-border-dim);
+}
+
+/* ─── Lightning round ─────────────────────────────────────────────────────── */
+
+/* Below the report dialog (z-index 110), which opens on top of a round. */
+#lightning-popup {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+#lightning-card {
+  background: #1a1a1a;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-card);
+  padding: clamp(1.25rem, 5vw, 2.5rem) clamp(1rem, 6vw, 3rem);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: calc(100% - 2rem);
+  max-width: 34rem;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  animation: pop-in 0.25s ease;
+}
+
+.lightning-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.lightning-heading {
+  color: var(--color-accent);
+  font-size: 1.25rem;
+  letter-spacing: 0.15em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.lightning-message { font-size: 1.15rem; line-height: 1.5; }
+
+#lightning-order {
+  padding-left: 1.5em; /* room for the numbers, so long names wrap beside them */
+  text-align: left;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.6;
+  max-width: 100%;
+}
+
+.lightning-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.lightning-row,
+#lightning-results li {
+  display: grid;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+/* The last column holds either the OK button or the LOCKED tag. */
+.lightning-row { grid-template-columns: minmax(0, 1fr) 6rem 5.5rem; }
+
+.lightning-name {
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.lightning-input {
+  width: 100%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1.5px solid var(--color-border-dim);
+  border-radius: var(--radius-panel);
+  padding: 0.5rem;
+  font: inherit;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.lightning-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.lightning-input[aria-invalid="true"] { border-color: var(--color-error); }
+.lightning-input:disabled { opacity: 0.4; }
+
+.lightning-row--locked .lightning-input {
+  opacity: 1;
+  border-color: var(--color-accent);
+}
+
+.lightning-ok { padding-inline: 0.5rem; }
+
+.lightning-locked,
+.lightning-correct-tag {
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.lightning-row:not(.lightning-row--locked) .lightning-locked,
+.lightning-row--locked .lightning-ok { display: none; }
+
+#lightning-results li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  padding: 0.5rem 0.75rem;
+}
+
+#lightning-results .lightning-result--correct { border-color: var(--color-accent); }
+
+.lightning-guess { font-size: 1.4rem; font-weight: 700; }
+.lightning-correct-tag { grid-column: 1 / -1; text-align: left; }
+
+#lightning-track-name { font-size: 1.4rem; font-weight: 700; }
+#lightning-track-artist { font-size: 1rem; color: var(--color-text-dim); }
+#lightning-track-year { font-size: 2.2rem; font-weight: 700; }
+
+#lightning-winner { font-size: 1.4rem; font-weight: 700; }
+
+.btn-lightning-primary { background: var(--color-accent); color: #111; }
+
+#lightning-popup button[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+
+/* Narrow phones: give the player names more of each guess row. */
+@media (max-width: 420px) {
+  .lightning-row {
+    grid-template-columns: minmax(0, 1fr) 4.5rem 4.25rem;
+    column-gap: 0.5rem;
+  }
 }
 
 /* ─── Timeline ────────────────────────────────────────────────────────────── */

@@ -52,11 +52,13 @@ src/
                   # db_row_to_game_track (DB row → game dict)
     enricher.py   # enrich_genres: batch sp.artists() calls (50/batch) with DuckDB cache + 429 backoff
     pipeline.py   # run_etl orchestrator: fetch → enrich → transform → upsert → delete → replay
-                  # reported songs; mutates status dict;
+                  # reported songs → remove duplicates; mutates status dict;
                   # _fetch_max_added_at and _populate_tracks_artists handle Spotify fetching inline;
                   # _delete_songs_from_csv hard-deletes tracks in data/songs_to_delete.csv after every run
     reported_songs.py # record_report (DB change + script entry, all or nothing),
                   # apply_reported_songs (replays the script in one transaction)
+    duplicates.py # remove_duplicate_tracks: same title + same artists → keep the earliest year,
+                  # move playlist links to the kept track
     models.py     # ETLRunRequest (normalizes Spotify URIs/URLs), ETLStatusResponse,
                   # ActivatePlaylistRequest, ActivatePlaylistResponse
   analytics/
@@ -90,7 +92,7 @@ docs/
 
 **Key architectural detail:** the `spotipy.Spotify` client is blocking, so all calls go through `run_in_threadpool`. The lifespan initializes on `app.state`: `sp` (Spotify client), `tracks` (all tracks loaded from DuckDB at startup), `tracks_by_playlist` (per-playlist mapping from DuckDB), `playlists` (list of PlaylistInfo from DuckDB), `players` (GamePlayers — multi-player state), `device_id` (pinned playback device, starts as `None`), `etl_status` (dict polled by frontend), `played_ids` (set of track IDs already served in the current game — resets on `POST /api/players/init`), and `filtered_track_ids` (optional `set[str]` set via `POST /api/game/filter` to restrict the song pool to an analytics-derived subset; `None` means no filter). Spotipy is used only for playback, not track loading. `GET /api/song` makes no Spotify API call per request.
 
-**ETL pipeline:** `POST /api/etl/run` accepts a list of Spotify playlist URIs, starts the pipeline as a `BackgroundTask` (returns 202), and stores progress in `app.state.etl_status`. Frontend polls `GET /api/etl/status` every 2 s. The pipeline stores data in DuckDB (`data/vinylvault.duckdb`). Genres come from `sp.artists()` (not track objects) — fetched in batches of 50 and cached in `raw.artists`. After every ETL run, any tracks listed in `data/songs_to_delete.csv` (track_uri column) are hard-deleted from the DB; missing file is silently skipped. Last, `reported_songs.sql` is replayed in one transaction, because the upsert would otherwise undo year corrections and deletions; a failure sets the ETL status to `error`. `POST /api/playlists/activate` loads a DB playlist into `app.state.tracks` and `app.state.tracks_by_playlist` so it appears in the game CONFIG checkboxes without restarting. DuckDB must be populated via ETL before the server can serve songs.
+**ETL pipeline:** `POST /api/etl/run` accepts a list of Spotify playlist URIs, starts the pipeline as a `BackgroundTask` (returns 202), and stores progress in `app.state.etl_status`. Frontend polls `GET /api/etl/status` every 2 s. The pipeline stores data in DuckDB (`data/vinylvault.duckdb`). Genres come from `sp.artists()` (not track objects) — fetched in batches of 50 and cached in `raw.artists`. After every ETL run, any tracks listed in `data/songs_to_delete.csv` (track_uri column) are hard-deleted from the DB; missing file is silently skipped. Then `reported_songs.sql` is replayed in one transaction, because the upsert would otherwise undo year corrections and deletions; a failure sets the ETL status to `error`. Last, `remove_duplicate_tracks` deletes songs with the same title (lowercase, trimmed) and artists, keeping the earliest year; `in_review` songs are ignored. `POST /api/playlists/activate` loads a DB playlist into `app.state.tracks` and `app.state.tracks_by_playlist` so it appears in the game CONFIG checkboxes without restarting. DuckDB must be populated via ETL before the server can serve songs.
 
 **DuckDB quirks:** `DuckDBClient` uses `SELECT * FROM df` where `df` is a Python variable referenced by name — this is valid DuckDB Python API behavior (not a SQL injection risk, `df` is a local pandas DataFrame). The `# noqa: F841` suppresses the false-positive "unused variable" lint warning on those assignments. Schema is created via individual `execute()` calls (not `executescript()`, which is SQLite-only).
 
@@ -112,7 +114,7 @@ docs/
 | `POST` | `/api/players/init` | Initialise 1–4 named players, reset all state → `PlayersResponse` |
 | `POST` | `/api/game/filter` | Store analytics-derived track filter for `GET /api/song` (204; body: `GameFilterRequest`) |
 | `POST` | `/api/turn/next` | Advance to next player → `PlayersResponse` |
-| `POST` | `/api/score/add` | Add 1 point for current player → `PlayersResponse` |
+| `POST` | `/api/score/add` | Add 1 point for current player, or for `?player_index=` (422 if unknown) → `PlayersResponse` |
 | `POST` | `/api/score/remove` | Subtract 1 point from current player (floored at 1) → `PlayersResponse` |
 | `POST` | `/api/songs/{track_uri:path}/report` | Correct year, delete or flag a song (204; body: `ReportSongRequest`; 409 while ETL runs) |
 | `POST` | `/api/wildcard/add` | Award 1 wildcard to current player → `PlayersResponse` |
@@ -135,6 +137,7 @@ docs/
 idle → started → placing → placed → started  (correct reveal → NEXT TURN or NEW SONG)
                                   → wrong → started  (wrong reveal: popup with NEXT TURN / REPORT SONG)
                           → won  (score reaches game.winScore)
+end of any turn → lightning → placing  (or → won)
 ```
 
 - **`idle`**: only START button shown
@@ -142,6 +145,7 @@ idle → started → placing → placed → started  (correct reveal → NEXT TU
 - **`placing`**: staging card (face-down, draggable) + drop zones in timeline
 - **`placed`**: card moved into timeline (still draggable to change position), REVEAL enabled
 - **`wrong`**: pending card animates red then disappears; wrong popup shown with the song's details
+- **`lightning`**: popup where all players guess the exact year of one song; normal controls hidden
 - **`won`**: full-screen congratulations overlay; PLAY AGAIN resets to `idle`
 
 `render()` calls `renderTimeline()` + `renderPlayers()` + `updateUI()` on every state change.
@@ -153,6 +157,8 @@ idle → started → placing → placed → started  (correct reveal → NEXT TU
 After a correct reveal the current player's turn doesn't end immediately — `game.awaitingNextTurn` blocks NEW SONG and shows NEXT TURN instead, giving the player time to claim +1 WILDCARD first. Wrong reveals show a popup; its NEXT TURN button advances the turn.
 
 Reporting (REPORT SONG, after a right or wrong card) opens a three-step dialog (`REPORT_STEP`: choose → confirm → done) driven by `game.report` and `renderReport()`. A successful report discards the card, takes back its point if it had scored, and lets the same player draw again.
+
+**Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): `advanceTurn()` rolls `LIGHTNING_PROBABILITY` (15%) at the end of every turn, up to `game.winScore` rounds per game (`game.lightningCount`; replacements after a report don't count). State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
 
 ## Frontend structure (script.js)
 

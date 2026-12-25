@@ -66,6 +66,22 @@ class GamePlayers:
         """Return the player whose turn it is."""
         return self.players[self.current_index]
 
+    def get(self, index: int) -> Player:
+        """Return the player at a zero-based index.
+
+        Args:
+            index: Position of the player in turn order.
+
+        Returns:
+            The player at that position.
+
+        Raises:
+            IndexError: If there is no player at ``index``.
+        """
+        if not 0 <= index < len(self.players):
+            raise IndexError("Player not found.")
+        return self.players[index]
+
     def init(self, names: list[str]) -> None:
         """Set up fresh players with the given names and reset all counters."""
         if not names:

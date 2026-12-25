@@ -241,9 +241,32 @@ async def next_turn(gp: GamePlayers = Depends(get_players)) -> PlayersResponse:
 
 
 @app.post("/api/score/add", response_model=PlayersResponse)
-async def add_score(gp: GamePlayers = Depends(get_players)) -> PlayersResponse:
-    """Add one point for the current player's correct placement."""
-    gp.current.score.add()
+async def add_score(
+    player_index: int | None = Query(
+        default=None,
+        ge=0,
+        description="Zero-based index of the player to score. Default: current.",
+    ),
+    gp: GamePlayers = Depends(get_players),
+) -> PlayersResponse:
+    """Add one point to a player's score without changing the turn.
+
+    Args:
+        player_index: Zero-based index of the player to score, or None for the
+            current player.
+        gp: Multi-player game state.
+
+    Returns:
+        The updated state of all players.
+
+    Raises:
+        HTTPException: 422 if there is no player at ``player_index``.
+    """
+    try:
+        player = gp.current if player_index is None else gp.get(player_index)
+    except IndexError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    player.score.add()
     return _players_response(gp)
 
 

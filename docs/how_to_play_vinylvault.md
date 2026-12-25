@@ -16,6 +16,7 @@ Before starting, click **CONFIG** to customise the game:
 | **Device** | The Spotify device that will play the music. You can choose between all devices where you are logged in on Spotify and it is open and active. | — |
 | **Points to win** | How many correct placements are needed to win. | 10 |
 | **Players** | Number of players in this game (1–4). Adding players creates a name field for each one. | 1 |
+| **Lightning rounds** | Turns [lightning rounds](#-lightning-rounds) on or off. They need 2 or more players. | On |
 | **Player names** | Display name for each player, shown in the game header. | Player 1, Player 2, … |
 
 > 💡 You must select a device before START becomes available.
@@ -135,7 +136,7 @@ Is the year wrong, or does a song not belong in the game? You can report it righ
 - **After a correct reveal:** click **REPORT SONG**.
 - **After a wrong reveal:** click **REPORT SONG** in the popup.
 
-TODO: add a screenshot
+![Report Pop-up window](images/report_song_popup.png)
 
 Then choose what to do with the song:
 
@@ -182,6 +183,29 @@ SKIP is greyed out when the current player's wildcard count is zero.
 
 ---
 
+## ⚡ Lightning rounds
+
+With 2 or more players, every time a turn ends there is a 15% chance that a lightning round starts before the next player's turn. A game can have as many lightning rounds as its **Points to win** (10 by default). All players guess the **exact year** of the same song.
+
+![Lightning round pop-up window](images/lightning_round_starter.png)
+
+1. A popup announces the round and shows the **guessing order**, which is random every time. Click **START**.
+2. Click **PLAY** to hear the song. In order, each player types a year and confirms it. Two players can't guess the same year.
+3. When everyone has guessed, click **SUBMIT** to reveal the song.
+
+![Lightning round Player inputs](images/lightning_round_inputs.png)
+
+- 🟢 **Someone guessed the exact year.** They score a point and the card joins their timeline. This can win them the game!
+- 🔴 **Nobody guessed it.** Nobody scores.
+
+Click **CONTINUE** to go on with the next player's turn.
+
+If something is wrong with the song, click **REPORT SONG** before continuing (see [Reporting a song](#-reporting-a-song)). Nobody scores, and a new lightning round starts right away with another song. It replaces the reported one, so it doesn't count towards the maximum.
+
+> 💡 Wildcards can't be earned or spent during a lightning round. You can turn lightning rounds off in **CONFIG**.
+
+---
+
 ## 🔄 Full game flow
 
 ```mermaid
@@ -201,7 +225,14 @@ flowchart TD
 
     options -->|"NEXT TURN"| next["Next player's turn"]
     wrong -->|"NEXT TURN"| next
-    next -->|"new song"| drawn
+    next --> lightning{"Lightning round?<br/>15% chance, 2+ players"}
+    lightning -->|"no: new song"| drawn
+    lightning -->|"yes"| guess["⚡ All players guess<br/>the exact year"]
+    guess -->|"SUBMIT"| result["Song revealed<br/>exact guess: card and score + 1"]
+    result -->|"CONTINUE"| lwin{"Points to win reached?"}
+    lwin -->|"yes"| won
+    lwin -->|"no: new song"| drawn
+    result -->|"REPORT SONG: nobody scores"| guess
 
     options -->|"REPORT SONG"| report["Correct year, delete<br/>or report for later<br/>card and its point are removed"]
     wrong -->|"REPORT SONG"| report
