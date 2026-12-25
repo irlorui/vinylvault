@@ -77,6 +77,8 @@ For each playlist the pipeline runs the following phases in order:
                               8. Delete songs_to_delete.csv entries
                                           ↓
                               9. Apply reported_songs.sql
+                                          ↓
+                             10. Remove duplicate songs
 ```
 
 ### 1. Skip check
@@ -124,7 +126,7 @@ This provides a lightweight curation workflow: add unwanted track URIs to `data/
 
 ### 9. Apply reported songs (`src/etl/reported_songs.py`)
 
-When a player reports a song, the change is applied to DuckDB immediately and recorded in `reported_songs.sql`. The ETL replays that script as its last step, because the upsert in step 5 would otherwise restore Spotify's year or re-insert a deleted song.
+When a player reports a song, the change is applied to DuckDB immediately and recorded in `reported_songs.sql`. The ETL replays that script after the upsert and deletion steps, because the upsert in step 5 would otherwise restore Spotify's year or re-insert a deleted song.
 
 - **Location:** the same folder as the database in use (`data/exe/` or `data/dev/`). It is created on the first report and gitignored, so every developer has their own.
 - **One entry per song:** reporting a song again replaces its entry.
@@ -145,6 +147,19 @@ UPDATE raw.tracks SET release_year = 1969, status = 'reviewed' WHERE track_uri =
 **Reviewing a song that was reported for later:** stop the server, then edit the song's entry in the script. Set `status = 'reviewed'`, and add `release_year = <year>` if the year was wrong. Run `make migrate` (or `make dev-migrate`) and start the server again. Changing the status only in the database doesn't last, because the next ETL run applies the script again.
 
 **Undoing a deletion:** removing the entry only stops the song from being deleted again. It returns the next time the ETL fetches a playlist that contains it.
+
+### 10. Remove duplicate songs (`src/etl/duplicates.py`)
+
+The deduplication in step 5 only sees the tracks of one run. `remove_duplicate_tracks` removes copies that are already in the database or arrived in different runs. It is the last step, so years corrected by players are the ones compared.
+
+- **Duplicates:** same title (lowercased and trimmed) and exactly the same set of artists, in any order. Songs that share only some artists are kept, as are tracks without artists or with a blank title.
+- **Which copy stays:** the earliest `release_year` (an unknown year counts as latest). On a tie, the lowest `raw.tracks.id`.
+- **In review:** tracks with `status = 'in_review'` are ignored: never removed and never used as the copy to keep.
+- **Playlists:** links to a removed copy are moved to the kept one, keeping the position. If the playlist already has the kept copy, the extra link is dropped.
+- **One transaction:** if anything fails, nothing is removed and the ETL run ends with status `error`.
+- **Always runs:** also when every playlist was skipped. `make migrate` does not run it.
+
+Each removal is logged at `INFO` level. A removed copy can be inserted again when a playlist containing it is fetched; the same run removes it again.
 
 ---
 
@@ -252,6 +267,7 @@ One row per playlist per ETL run.
 | `src/etl/enricher.py` | Genre enrichment: batched `sp.artists()` with DB cache |
 | `src/etl/transformer.py` | `transform_tracks` (Spotify dicts → DB rows; filters compilations via `_is_compilation_album`, deduplicates cross-ID), `db_row_to_game_track` (DB row → game format) |
 | `src/etl/reported_songs.py` | `record_report` (apply a report and write it to the script), `apply_reported_songs` (replay the script in one transaction) |
+| `src/etl/duplicates.py` | `remove_duplicate_tracks` (delete songs stored under several track IDs, moving playlist links) |
 | `src/etl/models.py` | `ETLRunRequest` (validates/normalises URIs), `ETLStatusResponse` |
 | `src/utils/csv_reader.py` | `read_playlist_ids(path)` — reads `playlist_id` column from CSV |
 | `src/etl/migrations/` | SQL scripts applied by `DuckDBClient.run_migrations()` |
