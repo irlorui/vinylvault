@@ -5,6 +5,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [1.3.1] — 2026-12-25
+
+### Added
+- Lightning rounds for 2 or more players — each turn has a 15% chance of ending in a round where everyone guesses the exact year of one song; an exact guess wins the point and the card. On by default, can be turned off in CONFIG
+- REPORT SONG after a right or wrong card — correct the year, delete the song, or flag it for later via `POST /api/songs/{track_uri}/report`; the player gets a new card, and any point scored with the reported one is taken back
+- Reports are recorded in `reported_songs.sql` and replayed at the end of every ETL run and on `make migrate`, so corrections and deletions are not undone
+- ETL removes duplicate songs (same title and artists) at the end of every run, keeping the earliest year and all playlist links
+- ETL deletes the tracks listed in `data/songs_to_delete.csv` after every run
+- `POST /api/score/remove` — subtract 1 point from the current player (floored at 1); `POST /api/score/add` accepts an optional `player_index`
+- DEV badge on the main and catalog pages when the dev database is in use (`GET /api/environment`)
+- HOW TO PLAY button on the start screen, and tooltips on the game buttons
+- `scripts/delete_songs.py` — bulk-delete tracks from DuckDB using a CSV
+
+### Changed
+- Wrong-card popup is shown for any number of players, with the song's name, artist and year, plus NEXT TURN and REPORT SONG buttons
+- Larger logos, text and timeline cards for TV and cast displays; the timeline wraps to two rows after 5 cards
+- Up to 100 playlists can be loaded per ETL run
+
+### Fixed
+- `make dev-run` now saves imported playlists to `data/dev/playlists.csv` instead of the main CSV
+- Retrying after a song fails to load no longer skips a player
+
+---
+
 ## [1.3.0] — 2026-05-25
 
 ### Added
