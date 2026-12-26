@@ -12,3 +12,5 @@ data/*/*.duckdb*
 data/*/*.csv
 data/*.csv
 data/**/*.sql
+data/*/*.sql
+data/*.csv
