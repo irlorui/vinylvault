@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - Lightning rounds are won by the closest guess that is not after the real year, instead of only by an exact guess; nobody scores if every guess is later
 - The chance of a lightning round at the end of each turn is now 10% (was 15%)
+- Timelines with more than 5 cards line up the second row under the first one, starting from the left, instead of centering it
+
+### Fixed
+- All cards are now the same size; long titles, artists and albums are cut with "…"
 
 ---
 

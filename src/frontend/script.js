@@ -1316,33 +1316,54 @@ function renderTimeline() {
   const { phase, placedAtIndex } = game;
   const timeline = currentPlayer()?.timeline ?? [];
 
-  const needsTwoRows = timeline.length > 5;
+  const hasPending = phase === PHASE.PLACED || phase === PHASE.WRONG;
+  const needsTwoRows = timeline.length + (hasPending ? 1 : 0) > 5;
   timelineEl.classList.toggle('timeline--two-row', needsTwoRows);
 
-  let cardCount = 0;
-  let rowBreakInserted = false;
+  let row = timelineEl;
+  let cardsInRow = 0;
+
+  // A card and the drop zone or spacer before it always go in the same row.
+  const appendCard = (card, lead) => {
+    if (needsTwoRows && (row === timelineEl || cardsInRow === 5)) {
+      row = document.createElement('div');
+      row.className = 'tl-row';
+      timelineEl.appendChild(row);
+      cardsInRow = 0;
+    }
+    if (lead) row.appendChild(lead);
+    row.appendChild(card);
+    cardsInRow++;
+  };
+
+  // While PLACED, spacers stand in for the missing drop zones to keep columns aligned.
+  const makeLead = () => (needsTwoRows && phase === PHASE.PLACED ? makeSpacer() : null);
 
   for (let i = 0; i <= timeline.length; i++) {
-    if (needsTwoRows && !rowBreakInserted && cardCount === 5) {
-      const rowBreak = document.createElement('div');
-      rowBreak.className = 'tl-row-break';
-      timelineEl.appendChild(rowBreak);
-      rowBreakInserted = true;
-    }
+    let lead = null;
 
-    if (phase === PHASE.PLACING || (phase === PHASE.PLACED && placedAtIndex !== i)) {
-      timelineEl.appendChild(makeDropZone(i));
-    } else if (phase === PHASE.PLACED && placedAtIndex === i) {
-      timelineEl.appendChild(makePendingCard(false, true));
-    } else if (phase === PHASE.WRONG && placedAtIndex === i) {
-      timelineEl.appendChild(makePendingCard(true, false));
+    if (hasPending && placedAtIndex === i) {
+      const isWrong = phase === PHASE.WRONG;
+      appendCard(makePendingCard(isWrong, !isWrong), makeLead());
+      lead = makeLead();
+    } else if (phase === PHASE.PLACING || phase === PHASE.PLACED) {
+      lead = makeDropZone(i);
     }
 
     if (i < timeline.length) {
-      timelineEl.appendChild(makeTimelineCard(timeline[i]));
-      cardCount++;
+      appendCard(makeTimelineCard(timeline[i]), lead);
+    } else if (lead?.classList.contains('drop-zone')) {
+      // The trailing drop zone stays in the last card's row.
+      row.appendChild(lead);
     }
   }
+}
+
+function makeSpacer() {
+  const el = document.createElement('div');
+  el.className = 'tl-spacer';
+  el.setAttribute('aria-hidden', 'true');
+  return el;
 }
 
 function makeDropZone(index) {
