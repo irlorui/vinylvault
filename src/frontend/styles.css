@@ -837,7 +837,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 .lightning-ok { padding-inline: 0.5rem; }
 
 .lightning-locked,
-.lightning-correct-tag {
+.lightning-winner-tag {
   color: var(--color-accent);
   font-size: 0.8rem;
   font-weight: 700;
@@ -855,10 +855,10 @@ button:disabled { opacity: 0.3; cursor: default; }
   padding: 0.5rem 0.75rem;
 }
 
-#lightning-results .lightning-result--correct { border-color: var(--color-accent); }
+#lightning-results .lightning-result--winner { border-color: var(--color-accent); }
 
 .lightning-guess { font-size: 1.4rem; font-weight: 700; }
-.lightning-correct-tag { grid-column: 1 / -1; text-align: left; }
+.lightning-winner-tag { grid-column: 1 / -1; text-align: left; }
 
 #lightning-track-name { font-size: 1.4rem; font-weight: 700; }
 #lightning-track-artist { font-size: 1rem; color: var(--color-text-dim); }

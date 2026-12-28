@@ -185,7 +185,7 @@ SKIP is greyed out when the current player's wildcard count is zero.
 
 ## ⚡ Lightning rounds
 
-With 2 or more players, every time a turn ends there is a 15% chance that a lightning round starts before the next player's turn. A game can have as many lightning rounds as its **Points to win** (10 by default). All players guess the **exact year** of the same song.
+With 2 or more players, every time a turn ends there is a 10% chance that a lightning round starts before the next player's turn. A game can have as many lightning rounds as its **Points to win** (10 by default). All players guess the release year of the same song, and the **closest guess that isn't after the real year** wins the point.
 
 ![Lightning round pop-up window](images/lightning_round_starter.png)
 
@@ -195,8 +195,10 @@ With 2 or more players, every time a turn ends there is a 15% chance that a ligh
 
 ![Lightning round Player inputs](images/lightning_round_inputs.png)
 
-- 🟢 **Someone guessed the exact year.** They score a point and the card joins their timeline. This can win them the game!
-- 🔴 **Nobody guessed it.** Nobody scores.
+- 🟢 **At least one guess is the real year or earlier.** The closest of those guesses scores a point and the card joins that player's timeline. This can win them the game!
+- 🔴 **Every guess is after the real year.** Nobody scores.
+
+For example, if the song is from 1980 and the guesses are 1970, 1978 and 1981, the player who said 1978 wins. 1981 is closer, but it is after the real year.
 
 Click **CONTINUE** to go on with the next player's turn.
 
@@ -225,10 +227,10 @@ flowchart TD
 
     options -->|"NEXT TURN"| next["Next player's turn"]
     wrong -->|"NEXT TURN"| next
-    next --> lightning{"Lightning round?<br/>15% chance, 2+ players"}
+    next --> lightning{"Lightning round?<br/>10% chance, 2+ players"}
     lightning -->|"no: new song"| drawn
-    lightning -->|"yes"| guess["⚡ All players guess<br/>the exact year"]
-    guess -->|"SUBMIT"| result["Song revealed<br/>exact guess: card and score + 1"]
+    lightning -->|"yes"| guess["⚡ All players guess<br/>the year"]
+    guess -->|"SUBMIT"| result["Song revealed<br/>closest guess not after the real year:<br/>card and score + 1"]
     result -->|"CONTINUE"| lwin{"Points to win reached?"}
     lwin -->|"yes"| won
     lwin -->|"no: new song"| drawn

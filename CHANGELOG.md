@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- Lightning rounds are won by the closest guess that is not after the real year, instead of only by an exact guess; nobody scores if every guess is later
+- The chance of a lightning round at the end of each turn is now 10% (was 15%)
+
+---
+
 ## [1.4.0] — 2026-12-25
 
 ### Added

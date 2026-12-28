@@ -23,7 +23,7 @@ const LIGHTNING_STEP = Object.freeze({
   INTRO: 'intro', GUESS: 'guess', RESULT: 'result',
 });
 
-const LIGHTNING_PROBABILITY = 0.15; // chance at the end of every turn
+const LIGHTNING_PROBABILITY = 0.10; // chance at the end of every turn
 const MIN_REPORT_YEAR = 1900;
 
 // ─── API client ────────────────────────────────────────────────────────────
@@ -953,9 +953,14 @@ function startLightning(track) {
   };
 }
 
-/** Position in the guessing order of the exact guess, or -1 if nobody got it. */
+/**
+ * Position in the guessing order of the highest guess not after the real year,
+ * or -1 if every guess is later.
+ */
 function lightningWinnerPosition(round) {
-  return round.guesses.indexOf(parseInt(round.track.year, 10));
+  const year = parseInt(round.track.year, 10);
+  const best = Math.max(...round.guesses.filter(guess => guess <= year));
+  return round.guesses.indexOf(best);
 }
 
 /**
@@ -1002,8 +1007,8 @@ async function toggleLightningPlayback() {
 }
 
 /**
- * Closes the round: awards the point to an exact guess, then either ends the game
- * or draws the next song for the current player. A failed score request keeps
+ * Closes the round: awards the point to the winning guess, then either ends the
+ * game or draws the next song for the current player. A failed score request keeps
  * the result open for a retry; once it succeeds the round cannot be replayed.
  */
 async function continueLightning() {
@@ -1181,10 +1186,12 @@ function renderLightning() {
     item.append(name, year);
 
     if (position === winner) {
-      item.className = 'lightning-result--correct';
+      item.className = 'lightning-result--winner';
       const tag = document.createElement('span');
-      tag.className = 'lightning-correct-tag';
-      tag.textContent = '✓ CORRECT';
+      tag.className = 'lightning-winner-tag';
+      tag.textContent = round.guesses[position] === parseInt(round.track.year, 10)
+        ? '✓ CORRECT'
+        : '✓ CLOSEST';
       item.appendChild(tag);
     }
     return item;
@@ -1193,7 +1200,7 @@ function renderLightning() {
   let verdict = '';
   if (reveal) {
     verdict = winner === -1
-      ? 'Nobody guessed the year'
+      ? 'Everyone guessed too late. Nobody scores.'
       : `${game.players[round.order[winner]].name} wins the round!`;
   }
   setText(lightningWinner, verdict);
