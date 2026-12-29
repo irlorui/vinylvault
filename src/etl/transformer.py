@@ -3,6 +3,8 @@
 import re
 from datetime import datetime, timezone
 
+import pandas as pd
+
 # Matches album names that are clearly compilations or recopilatory releases.
 # Intentionally conservative: excludes "edition", "remaster", "deluxe", etc.
 # which can be primary releases.
@@ -18,14 +20,27 @@ def _is_compilation_album(album_name: str) -> bool:
     return bool(_COMPILATION_PATTERN.search(album_name))
 
 
-def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
+def _largest_image_url(images: list[dict] | None) -> str | None:
+    """Return the URL of the widest album image, or None if there is none."""
+    if not images:
+        return None
+    return max(images, key=lambda image: image.get("width") or 0).get("url")
+
+
+def transform_tracks(
+    raw_tracks: list[dict], soundtrack_track_ids: set[str] | None = None
+) -> list[dict]:
     """Convert raw Spotify track dicts to DB row dicts for raw.tracks.
 
     Skips tracks from compilation/recopilatory albums to avoid incorrect year
     assignments (compilations report the compilation's year, not the original).
     Deduplicates by track_id and by (name, artist_ids), keeping the earliest
     release year when the same song appears under multiple track IDs.
+
+    Tracks in ``soundtrack_track_ids`` skip the compilation filter (their years
+    are corrected by hand) and are never merged with other tracks.
     """
+    soundtrack_ids = soundtrack_track_ids or set()
     seen_uri: set[str] = set()
     seen_song: dict[tuple, int] = {}  # (name_lower, frozenset_artist_ids) → rows index
     rows: list[dict] = []
@@ -38,12 +53,13 @@ def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
 
         album = track.get("album") or {}
         album_name = album.get("name", "")
-        if _is_compilation_album(album_name):
+        is_soundtrack = track_id in soundtrack_ids
+        if not is_soundtrack and _is_compilation_album(album_name):
             continue
 
         release_year = _parse_year(album.get("release_date", ""))
         artist_ids = frozenset(a.get("id", "") for a in (track.get("artists") or []))
-        song_key = (track.get("name", "").lower(), artist_ids)
+        song_key = (track.get("name", "").lower(), artist_ids, is_soundtrack)
 
         row = {
             "track_uri": track_id,
@@ -51,6 +67,7 @@ def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
             "release_year": release_year,
             "album_name": album_name,
             "album_id": album.get("id", ""),
+            "album_image_url": _largest_image_url(album.get("images")),
             "inserted_at": now,
             "updated_at": now,
         }
@@ -70,7 +87,8 @@ def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
 def db_row_to_game_track(row: dict) -> dict:
     """Convert a raw.tracks row (with joined artists list) to game track format.
 
-    The game expects: {id, name, artists: [{name}], album: {release_date}}.
+    The game expects: {id, name, artists: [{name}],
+    album: {release_date, name, image_url}, media_title}.
     The `artists` field may be a Python list (from DuckDB list() aggregate)
     or a JSON string from older callers.
     """
@@ -98,8 +116,15 @@ def db_row_to_game_track(row: dict) -> dict:
         "album": {
             "release_date": f"{release_year}-01-01" if release_year else "",
             "name": row.get("album_name", ""),
+            "image_url": _none_if_missing(row.get("album_image_url")),
         },
+        "media_title": _none_if_missing(row.get("media_title")),
     }
+
+
+def _none_if_missing(value: str | None) -> str | None:
+    """Turn the NaN that pandas uses for SQL NULL into None."""
+    return None if pd.isna(value) else value
 
 
 def _parse_year(release_date: str) -> int | None:

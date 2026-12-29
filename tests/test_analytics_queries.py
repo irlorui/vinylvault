@@ -35,7 +35,9 @@ def _create_schema(db: DuckDBClient) -> None:
             album_id     VARCHAR,
             inserted_at  TIMESTAMP,
             updated_at   TIMESTAMP,
-            status       VARCHAR
+            status       VARCHAR,
+            album_image_url VARCHAR,
+            media_title  VARCHAR
         )
     """)
     conn.execute("""

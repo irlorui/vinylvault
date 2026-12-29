@@ -104,6 +104,7 @@ def main() -> None:
         status,
         songs_to_delete_csv=Path(get_settings().songs_to_delete_csv_filepath),
         reported_songs_sql=get_settings().reported_songs_sql_path,
+        soundtrack_playlist_uri=get_settings().soundtrack_playlist_id,
     )
 
     if status["status"] == "error":

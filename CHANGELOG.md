@@ -7,7 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Soundtrack rounds for 2 or more players — each turn has a 10% chance of ending in a round where players name the film, series or game a song is from. One try each; the first correct answer wins the point and the card, and the album cover reveals the answer. On by default, can be turned off in CONFIG
+- `GET /api/soundtrack/song` — random song from the playlist set with `SOUNDTRACK_PLAYLIST_ID`
+- The ETL stores the URL of each song's album cover
+
 ### Changed
+- Songs from the soundtrack playlist no longer appear in normal turns or lightning rounds, unless the catalog filter leaves only soundtrack songs
+- Soundtrack songs are kept by the ETL even if their album looks like a compilation, and are not merged with copies from other playlists
+- Database migrations also run when the server starts
 - Lightning rounds are won by the closest guess that is not after the real year, instead of only by an exact guess; nobody scores if every guess is later
 - The chance of a lightning round at the end of each turn is now 10% (was 15%)
 - Timelines with more than 5 cards line up the second row under the first one, starting from the left, instead of centering it

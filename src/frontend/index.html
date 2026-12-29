@@ -59,6 +59,14 @@
           <span id="lightning-hint" class="config-hint">Needs 2 or more players</span>
         </div>
         <div class="config-row">
+          <label class="config-label" for="soundtrack-select">SOUNDTRACK ROUNDS</label>
+          <select id="soundtrack-select" aria-describedby="soundtrack-hint">
+            <option value="on" selected>On</option>
+            <option value="off">Off</option>
+          </select>
+          <span id="soundtrack-hint" class="config-hint">Needs 2 or more players</span>
+        </div>
+        <div class="config-row">
           <label class="config-label" for="player-count-select">PLAYERS</label>
           <select id="player-count-select">
             <option value="1" selected>1</option>
@@ -130,26 +138,26 @@
         </div>
       </div>
 
-      <div id="lightning-popup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lightning-intro-heading">
-        <div id="lightning-card">
-          <section class="lightning-step" data-lightning-step="intro">
-            <h2 id="lightning-intro-heading" class="lightning-heading"><span aria-hidden="true">⚡</span> Lightning round!</h2>
-            <p id="lightning-rules" class="lightning-message">Everyone guesses the release year of the same song. The closest guess wins the point, but guesses after the real year don't count. No two players can pick the same year.</p>
+      <div id="lightning-popup" class="round-popup hidden" role="dialog" aria-modal="true" aria-labelledby="lightning-intro-heading">
+        <div id="lightning-card" class="round-card">
+          <section class="round-step" data-lightning-step="intro">
+            <h2 id="lightning-intro-heading" class="round-heading"><span aria-hidden="true">⚡</span> Lightning round!</h2>
+            <p id="lightning-rules" class="round-message">Everyone guesses the release year of the same song. The closest guess wins the point, but guesses after the real year don't count. No two players can pick the same year.</p>
             <p class="config-label">GUESSING ORDER</p>
             <ol id="lightning-order"></ol>
-            <button id="btn-lightning-start" class="btn-lightning-primary" type="button" aria-describedby="lightning-rules lightning-order">START</button>
+            <button id="btn-lightning-start" class="btn-round-primary" type="button" aria-describedby="lightning-rules lightning-order">START</button>
           </section>
 
-          <section class="lightning-step hidden" data-lightning-step="guess">
-            <h2 id="lightning-guess-heading" class="lightning-heading">Guess the year</h2>
+          <section class="round-step hidden" data-lightning-step="guess">
+            <h2 id="lightning-guess-heading" class="round-heading">Guess the year</h2>
             <button id="btn-lightning-play" class="btn-report-secondary" type="button">PLAY</button>
             <ol id="lightning-rows" class="lightning-list"></ol>
             <p id="lightning-input-error" class="error hidden" role="alert"></p>
-            <button id="btn-lightning-submit" class="btn-lightning-primary" type="button" disabled>SUBMIT</button>
+            <button id="btn-lightning-submit" class="btn-round-primary" type="button" disabled>SUBMIT</button>
           </section>
 
-          <section class="lightning-step hidden" data-lightning-step="result">
-            <h2 id="lightning-result-heading" class="lightning-heading">The answer</h2>
+          <section class="round-step hidden" data-lightning-step="result">
+            <h2 id="lightning-result-heading" class="round-heading">The answer</h2>
             <div id="lightning-result-track" class="report-track">
               <p id="lightning-track-name"></p>
               <p id="lightning-track-artist"></p>
@@ -159,11 +167,48 @@
             <p id="lightning-winner"></p>
             <div class="report-actions">
               <button id="btn-lightning-report" class="btn-report-danger" type="button">REPORT SONG</button>
-              <button id="btn-lightning-continue" class="btn-lightning-primary" type="button" aria-describedby="lightning-winner lightning-result-track">CONTINUE</button>
+              <button id="btn-lightning-continue" class="btn-round-primary" type="button" aria-describedby="lightning-winner lightning-result-track">CONTINUE</button>
             </div>
           </section>
 
           <p id="lightning-error" class="error hidden" role="alert"></p>
+        </div>
+      </div>
+
+      <div id="soundtrack-popup" class="round-popup hidden" role="dialog" aria-modal="true" aria-labelledby="soundtrack-intro-heading">
+        <div id="soundtrack-card" class="round-card">
+          <section class="round-step" data-soundtrack-step="intro">
+            <h2 id="soundtrack-intro-heading" class="round-heading"><span aria-hidden="true">🎬</span> Soundtrack round!</h2>
+            <p id="soundtrack-rules" class="round-message">Name the film, TV series or videogame this music comes from. The first correct answer wins the point. Shout any time, but each player gets one try: a wrong answer puts you out for this round.</p>
+            <button id="btn-soundtrack-start" class="btn-round-primary" type="button" aria-describedby="soundtrack-rules">START</button>
+          </section>
+
+          <section class="round-step hidden" data-soundtrack-step="listen">
+            <h2 id="soundtrack-listen-heading" class="round-heading">Name that title</h2>
+            <button id="btn-soundtrack-play" class="btn-report-secondary" type="button">PLAY</button>
+            <button id="btn-soundtrack-reveal" class="btn-round-primary" type="button">REVEAL</button>
+          </section>
+
+          <section class="round-step hidden" data-soundtrack-step="result">
+            <h2 id="soundtrack-result-heading" class="round-heading">The answer</h2>
+            <div id="soundtrack-answer">
+              <div id="soundtrack-cover" class="hidden"></div>
+              <p id="soundtrack-caption"></p>
+              <p id="soundtrack-track-name"></p>
+              <p id="soundtrack-track-artist"></p>
+              <p id="soundtrack-track-year"></p>
+            </div>
+            <div class="soundtrack-pick">
+              <label class="config-label" for="soundtrack-winner">Who got it?</label>
+              <select id="soundtrack-winner" aria-describedby="soundtrack-answer"></select>
+            </div>
+            <div class="report-actions">
+              <button id="btn-soundtrack-report" class="btn-report-danger" type="button">REPORT SONG</button>
+              <button id="btn-soundtrack-continue" class="btn-round-primary" type="button" aria-disabled="true">CONTINUE</button>
+            </div>
+          </section>
+
+          <p id="soundtrack-error" class="error hidden" role="alert"></p>
         </div>
       </div>
 

@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     spotipy_client_secret: str = Field(default="secret")
     spotipy_redirect_uri: str = Field(default="http://127.0.0.1:8888/callback")
     playlist_ids: str = Field(default="playlist_id")
+    soundtrack_playlist_id: str = Field(default="3rD5wcBP4rge7A7jw8wi7f")
     cache_path: str = ".config/.cache"
     duckdb_filepath: str = Field(default="data/exe/vinylvault.duckdb")
     playlist_csv_filepath: str = Field(default="data/exe/playlists.csv")

@@ -1,6 +1,7 @@
 const PHASE = Object.freeze({
   IDLE: 'idle', STARTED: 'started', PLACING: 'placing',
   PLACED: 'placed', WRONG: 'wrong', WON: 'won', LIGHTNING: 'lightning',
+  SOUNDTRACK: 'soundtrack',
 });
 
 const PLAY = Object.freeze({
@@ -17,13 +18,21 @@ const REPORT_ACTION = Object.freeze({
 
 const REPORT_SOURCE = Object.freeze({
   WRONG: 'wrong', CORRECT: 'correct', LIGHTNING: 'lightning',
+  SOUNDTRACK: 'soundtrack',
 });
 
 const LIGHTNING_STEP = Object.freeze({
   INTRO: 'intro', GUESS: 'guess', RESULT: 'result',
 });
 
+const SOUNDTRACK_STEP = Object.freeze({
+  INTRO: 'intro', LISTEN: 'listen', RESULT: 'result',
+});
+
+const NOBODY = 'nobody'; // "Who got it?" value when no one scores
+
 const LIGHTNING_PROBABILITY = 0.10; // chance at the end of every turn
+const SOUNDTRACK_PROBABILITY = 0.10; // same draw as lightning, so never both
 const MIN_REPORT_YEAR = 1900;
 
 // ─── API client ────────────────────────────────────────────────────────────
@@ -75,6 +84,7 @@ const api = {
   addWildcard:   () => api._post('/api/wildcard/add'),
   useWildcard:   () => api._post('/api/wildcard/use'),
   getSong:    () => api._get('/api/song'),
+  getSoundtrackSong: () => api._get('/api/soundtrack/song'),
   getDevices: () => api._get('/api/devices'),
   setDevice:  (id) => api._put(`/api/device/${id}`),
   play:       (trackId) => api._post(`/api/play/${trackId}`),
@@ -98,6 +108,9 @@ const game = {
   lightning: null,          // open lightning round state, see startLightning()
   lightningCount: 0,        // rounds opened by a turn ending; capped at winScore
   lightningEnabled: document.getElementById('lightning-select').value === 'on',
+  soundtrack: null,         // open soundtrack round state, see startSoundtrack()
+  soundtrackCount: 0,       // rounds opened by a turn ending; capped at winScore
+  soundtrackEnabled: document.getElementById('soundtrack-select').value === 'on',
   winScore: parseInt(document.getElementById('win-score-select').value, 10), // read before DOM refs freeze
 };
 
@@ -175,6 +188,21 @@ const btnLightningPlay       = document.getElementById('btn-lightning-play');
 const btnLightningSubmit     = document.getElementById('btn-lightning-submit');
 const btnLightningReport     = document.getElementById('btn-lightning-report');
 const btnLightningContinue   = document.getElementById('btn-lightning-continue');
+const soundtrackPopup        = document.getElementById('soundtrack-popup');
+const soundtrackCard         = document.getElementById('soundtrack-card');
+const soundtrackSteps        = soundtrackPopup.querySelectorAll('[data-soundtrack-step]');
+const soundtrackError        = document.getElementById('soundtrack-error');
+const soundtrackCover        = document.getElementById('soundtrack-cover');
+const soundtrackCaption      = document.getElementById('soundtrack-caption');
+const soundtrackTrackName    = document.getElementById('soundtrack-track-name');
+const soundtrackTrackArtist  = document.getElementById('soundtrack-track-artist');
+const soundtrackTrackYear    = document.getElementById('soundtrack-track-year');
+const soundtrackWinner       = document.getElementById('soundtrack-winner');
+const btnSoundtrackStart     = document.getElementById('btn-soundtrack-start');
+const btnSoundtrackPlay      = document.getElementById('btn-soundtrack-play');
+const btnSoundtrackReveal    = document.getElementById('btn-soundtrack-reveal');
+const btnSoundtrackReport    = document.getElementById('btn-soundtrack-report');
+const btnSoundtrackContinue  = document.getElementById('btn-soundtrack-continue');
 
 // ─── Config ────────────────────────────────────────────────────────────────
 
@@ -192,6 +220,10 @@ document.getElementById('win-score-select').addEventListener('change', e => {
 
 document.getElementById('lightning-select').addEventListener('change', e => {
   game.lightningEnabled = e.target.value === 'on';
+});
+
+document.getElementById('soundtrack-select').addEventListener('change', e => {
+  game.soundtrackEnabled = e.target.value === 'on';
 });
 
 /**
@@ -251,6 +283,7 @@ btnStart.addEventListener('click', async () => {
     }));
     game.currentPlayerIndex = data.current_player_index;
     game.lightningCount = 0;
+    game.soundtrackCount = 0;
     game.phase = PHASE.STARTED;
     game.showAddWildcard = false;
 
@@ -457,6 +490,9 @@ function resetGame() {
   game.lightning = null;
   game.lightningCount = 0;
   renderLightning();
+  game.soundtrack = null;
+  game.soundtrackCount = 0;
+  renderSoundtrack();
   startScreen.classList.remove('hidden');
   btnStart.disabled = !deviceSelect.value;
   btnCatalog.disabled = !deviceSelect.value;
@@ -558,6 +594,7 @@ function cancelReport() {
     [REPORT_SOURCE.WRONG]: btnWrongReport,
     [REPORT_SOURCE.CORRECT]: btnReportCard,
     [REPORT_SOURCE.LIGHTNING]: btnLightningReport,
+    [REPORT_SOURCE.SOUNDTRACK]: btnSoundtrackReport,
   }[game.report.source];
   game.report = null;
   render();
@@ -649,12 +686,13 @@ async function submitReport() {
 /**
  * Removes the reported card from play. The turn does not advance, and the
  * game is left in STARTED so NEW SONG works even if drawing a song fails.
- * A lightning song has no card or point yet, so the round just stays beneath
- * the dialog until continueAfterReport() replaces it.
+ * A lightning or soundtrack song has no card or point yet, so the round just
+ * stays beneath the dialog until continueAfterReport() replaces it.
  * @param {Object} report - The report dialog state.
  */
 function discardReportedCard(report) {
   if (report.source === REPORT_SOURCE.LIGHTNING) return;
+  if (report.source === REPORT_SOURCE.SOUNDTRACK) return;
   if (report.source === REPORT_SOURCE.WRONG) {
     wrongPopup.classList.add('hidden');
   } else {
@@ -680,8 +718,9 @@ async function takeBackPoint(report) {
 }
 
 /**
- * Draws the next song for the same player and closes the dialog. After a
- * lightning report the song opens a new lightning round instead.
+ * Draws the next song for the same player and closes the dialog. After a report
+ * from a lightning or soundtrack round the song opens a new round of that kind;
+ * without a soundtrack song left, it is played as a normal turn.
  */
 async function continueAfterReport() {
   const report = game.report;
@@ -693,26 +732,38 @@ async function continueAfterReport() {
   if (report.scoreOwed) {
     await takeBackPoint(report).catch(e => failures.push(`The point could not be removed: ${e.message}`));
   }
-  let track = null;
-  try {
-    track = await api.getSong();
-  } catch (e) {
-    failures.push(e.message);
-  }
+  const lightning = report.source === REPORT_SOURCE.LIGHTNING;
+  const fromSoundtrack = report.source === REPORT_SOURCE.SOUNDTRACK;
+  let track = fromSoundtrack ? await api.getSoundtrackSong().catch(() => null) : null;
+  const soundtrack = track !== null;
   if (game.report !== report) return;
+  if (!track) {
+    try {
+      track = await api.getSong();
+    } catch (e) {
+      failures.push(e.message);
+    }
+    if (game.report !== report) return;
+  }
 
   game.report = null;
-  const lightning = report.source === REPORT_SOURCE.LIGHTNING;
-  if (track) {
-    if (lightning) startLightning(track);
-    else startPlacing(track);
+  if (!track) {
+    if (lightning || fromSoundtrack) abandonTurnDraw();
   } else if (lightning) {
-    abandonTurnDraw();
+    startLightning(track);
+  } else if (soundtrack) {
+    startSoundtrack(track);
+  } else {
+    game.soundtrack = null;
+    startPlacing(track);
   }
   render();
   if (failures.length) showError(failures.join(' '));
-  if (!track) btnNewSong.focus();
-  else (lightning ? btnLightningStart : btnPlayPause).focus();
+  let focusTarget = btnPlayPause;
+  if (!track) focusTarget = btnNewSong;
+  else if (lightning) focusTarget = btnLightningStart;
+  else if (soundtrack) focusTarget = btnSoundtrackStart;
+  focusTarget.focus();
 }
 
 /** Re-renders the report dialog from game.report. */
@@ -825,7 +876,7 @@ btnReportConfirmNo.addEventListener('click', () => {
  * @param {HTMLElement} dialog - The open dialog.
  */
 function trapFocus(e, dialog) {
-  const items = Array.from(dialog.querySelectorAll('input, button'))
+  const items = Array.from(dialog.querySelectorAll('input, select, button'))
     .filter(el => !el.disabled && el.offsetParent !== null);
   e.preventDefault();
   if (!items.length) return;
@@ -835,10 +886,12 @@ function trapFocus(e, dialog) {
   items[(next + items.length) % items.length].focus();
 }
 
-// The report dialog sits above a lightning round, so it takes the keys first.
-// Escape cancels a report but never closes a lightning round.
+// The report dialog sits above the special rounds, so it takes the keys first.
+// Escape cancels a report but never closes a round.
 document.addEventListener('keydown', (e) => {
-  const dialog = (game.report && reportConfirmPopup) || (game.lightning && lightningPopup);
+  const dialog = (game.report && reportConfirmPopup)
+    || (game.lightning && lightningPopup)
+    || (game.soundtrack && soundtrackPopup);
   if (!dialog) return;
   if (e.key === 'Escape') {
     e.preventDefault();
@@ -851,7 +904,7 @@ document.addEventListener('keydown', (e) => {
 // ─── NEXT TURN ─────────────────────────────────────────────────────────────
 
 /**
- * Ends the current turn, then starts a lightning round or draws the next song.
+ * Ends the current turn, then starts a special round or draws the next song.
  * If the turn cannot be advanced the screen is left as is for a retry. If it
  * advanced but drawing failed, falls back to STARTED so no player is skipped.
  */
@@ -872,18 +925,29 @@ async function advanceTurn() {
     game.awaitingNextTurn = false;
     game.lastRevealedTrackId = null;
 
-    const lightning = isLightningDue();
-    const track = await api.getSong();
+    let round = pickRound();
+    let track = null;
+    if (round === PHASE.SOUNDTRACK) {
+      // Any failure just means a normal turn, without an error message.
+      track = await api.getSoundtrackSong().catch(() => null);
+      if (game.players !== players) return;
+      if (!track) round = PHASE.PLACING;
+    }
+    track ??= await api.getSong();
     if (game.players !== players) return;
     wrongPopup.classList.add('hidden');
-    if (lightning) {
+    if (round === PHASE.LIGHTNING) {
       game.lightningCount += 1;
       startLightning(track);
+    } else if (round === PHASE.SOUNDTRACK) {
+      game.soundtrackCount += 1;
+      startSoundtrack(track);
     } else {
       startPlacing(track);
     }
     render();
-    if (lightning) btnLightningStart.focus();
+    if (round === PHASE.LIGHTNING) btnLightningStart.focus();
+    else if (round === PHASE.SOUNDTRACK) btnSoundtrackStart.focus();
   } catch (e) {
     if (game.players !== players) return;
     if (turnAdvanced) {
@@ -899,6 +963,7 @@ async function advanceTurn() {
 /** Leaves the current player with no song in play, so NEW SONG draws one. */
 function abandonTurnDraw() {
   game.lightning = null;
+  game.soundtrack = null;
   game.currentTrack = null;
   game.placedAtIndex = null;
   game.awaitingNextTurn = false;
@@ -918,18 +983,112 @@ btnNextTurn.addEventListener('click', async () => {
   }
 });
 
-// ─── LIGHTNING ROUND ───────────────────────────────────────────────────────
+// ─── SPECIAL ROUNDS ────────────────────────────────────────────────────────
 
 /**
- * Whether the turn that just started should open with a lightning round. A game
- * has at most winScore of them; replacements after a report are not counted.
+ * Picks how the turn that just started opens, with a single random draw so that
+ * each special round keeps its own chance. A disabled or capped round gives a
+ * normal turn. A game has at most winScore rounds of each kind; replacements
+ * after a report are not counted.
+ * @returns {string} PHASE.LIGHTNING, PHASE.SOUNDTRACK or PHASE.PLACING.
  */
-function isLightningDue() {
-  return game.players.length > 1
-    && game.lightningCount < game.winScore
-    && game.lightningEnabled
-    && Math.random() < LIGHTNING_PROBABILITY;
+function pickRound() {
+  if (game.players.length < 2) return PHASE.PLACING;
+  const roll = Math.random();
+  if (roll < LIGHTNING_PROBABILITY) {
+    const due = game.lightningEnabled && game.lightningCount < game.winScore;
+    return due ? PHASE.LIGHTNING : PHASE.PLACING;
+  }
+  if (roll < LIGHTNING_PROBABILITY + SOUNDTRACK_PROBABILITY) {
+    const due = game.soundtrackEnabled && game.soundtrackCount < game.winScore;
+    return due ? PHASE.SOUNDTRACK : PHASE.PLACING;
+  }
+  return PHASE.PLACING;
 }
+
+/**
+ * Plays or pauses the song of a special round.
+ * @param {Object|null} round - game.lightning or game.soundtrack.
+ */
+async function toggleRoundPlayback(round) {
+  if (!round || round.busy) return;
+  Object.assign(round, { busy: true, error: '' });
+  render();
+  try {
+    await togglePlayback(round.track.track_id);
+  } catch (e) {
+    round.error = e.message;
+  }
+  if (game.lightning !== round && game.soundtrack !== round) return;
+  round.busy = false;
+  render();
+}
+
+/**
+ * Closes a special round: gives the winner the point and the card, then either
+ * ends the game or draws the next song for the current player. A failed score
+ * request keeps the result open for a retry; once it succeeds the round stays
+ * busy until it is gone, so it cannot score twice.
+ * @param {string} key - Which round in game: 'lightning' or 'soundtrack'.
+ * @param {number|null} playerIndex - The winner, or null if nobody scores.
+ */
+async function closeRound(key, playerIndex) {
+  const round = game[key];
+  Object.assign(round, { busy: true, error: '' });
+  render();
+
+  if (game.playState === PLAY.PLAYING) {
+    // A failed pause must not block the point; the next song replaces the audio.
+    await api.pause().catch(() => {});
+    if (game[key] !== round) return;
+    game.playState = PLAY.IDLE;
+  }
+
+  if (playerIndex !== null) {
+    let data;
+    try {
+      data = await api.addScore(playerIndex);
+    } catch (e) {
+      if (game[key] !== round) return;
+      Object.assign(round, { busy: false, error: `The point could not be added: ${e.message}` });
+      render();
+      return;
+    }
+    if (game[key] !== round) return;
+    syncPlayersFromResponse(data);
+
+    const player = game.players[playerIndex];
+    const card = makeSongCard(player, round.track);
+    const later = player.timeline.findIndex(c => c.year > card.year);
+    player.timeline.splice(later === -1 ? player.timeline.length : later, 0, card);
+
+    if (player.score >= game.winScore) {
+      game[key] = null;
+      declareWinner(player);
+      render();
+      return;
+    }
+  }
+
+  let track;
+  try {
+    track = await api.getSong();
+  } catch (e) {
+    if (game[key] !== round) return;
+    abandonTurnDraw();
+    render();
+    showError(e.message);
+    btnNewSong.focus();
+    return;
+  }
+  if (game[key] !== round) return;
+  game[key] = null;
+  startPlacing(track);
+  render();
+  btnPlayPause.focus();
+}
+
+// ─── LIGHTNING ROUND ───────────────────────────────────────────────────────
 
 /**
  * Opens a lightning round on its INTRO step with a new random guessing order.
@@ -990,84 +1149,12 @@ function lockGuess(input) {
   (next ?? btnLightningSubmit).focus();
 }
 
-/** Plays or pauses the lightning song. */
-async function toggleLightningPlayback() {
-  const round = game.lightning;
-  if (!round || round.busy) return;
-  Object.assign(round, { busy: true, error: '' });
-  render();
-  try {
-    await togglePlayback(round.track.track_id);
-  } catch (e) {
-    round.error = e.message;
-  }
-  if (game.lightning !== round) return;
-  round.busy = false;
-  render();
-}
-
-/**
- * Closes the round: awards the point to the winning guess, then either ends the
- * game or draws the next song for the current player. A failed score request keeps
- * the result open for a retry; once it succeeds the round cannot be replayed.
- */
-async function continueLightning() {
+/** Closes the round, scoring the winning guess if there is one. */
+function continueLightning() {
   const round = game.lightning;
   if (!round || round.busy || game.report || round.step !== LIGHTNING_STEP.RESULT) return;
-  Object.assign(round, { busy: true, error: '' });
-  render();
-
-  if (game.playState === PLAY.PLAYING) {
-    // A failed pause must not block the point; the next song replaces the audio.
-    await api.pause().catch(() => {});
-    if (game.lightning !== round) return;
-    game.playState = PLAY.IDLE;
-  }
-
   const position = lightningWinnerPosition(round);
-  if (position !== -1) {
-    const playerIndex = round.order[position];
-    let data;
-    try {
-      data = await api.addScore(playerIndex);
-    } catch (e) {
-      if (game.lightning !== round) return;
-      Object.assign(round, { busy: false, error: `The point could not be added: ${e.message}` });
-      render();
-      return;
-    }
-    if (game.lightning !== round) return;
-    syncPlayersFromResponse(data);
-
-    const player = game.players[playerIndex];
-    const card = makeSongCard(player, round.track);
-    const later = player.timeline.findIndex(c => c.year > card.year);
-    player.timeline.splice(later === -1 ? player.timeline.length : later, 0, card);
-
-    if (player.score >= game.winScore) {
-      game.lightning = null;
-      declareWinner(player);
-      render();
-      return;
-    }
-  }
-
-  let track;
-  try {
-    track = await api.getSong();
-  } catch (e) {
-    if (game.lightning !== round) return;
-    abandonTurnDraw();
-    render();
-    showError(e.message);
-    btnNewSong.focus();
-    return;
-  }
-  if (game.lightning !== round) return;
-  game.lightning = null;
-  startPlacing(track);
-  render();
-  btnPlayPause.focus();
+  closeRound('lightning', position === -1 ? null : round.order[position]);
 }
 
 /**
@@ -1223,11 +1310,135 @@ btnLightningSubmit.addEventListener('click', () => {
   lightningCard.scrollTop = 0;
 });
 
-btnLightningPlay.addEventListener('click', toggleLightningPlayback);
+btnLightningPlay.addEventListener('click', () => toggleRoundPlayback(game.lightning));
 btnLightningContinue.addEventListener('click', continueLightning);
 btnLightningReport.addEventListener('click', () => {
   const round = game.lightning;
   if (round && !round.busy) openReport(REPORT_SOURCE.LIGHTNING, round.track);
+});
+
+// ─── SOUNDTRACK ROUND ──────────────────────────────────────────────────────
+
+/**
+ * Opens a soundtrack round on its INTRO step. The cover is preloaded detached
+ * from the page, so no part of the answer is in the DOM before the reveal.
+ * @param {Object} track - A soundtrack song: TrackResponse plus image_url and media_title.
+ */
+function startSoundtrack(track) {
+  game.phase = PHASE.SOUNDTRACK;
+  game.currentTrack = null;
+  game.placedAtIndex = null;
+  game.playState = PLAY.IDLE;
+  game.showAddWildcard = false;
+  const round = {
+    track,
+    cover: null,        // preloaded <img>, or null if there is none to show
+    step: SOUNDTRACK_STEP.INTRO,
+    winner: '',         // "Who got it?" value: '', a player index or NOBODY
+    error: '',
+    busy: false,        // a request is in flight
+  };
+  if (track.image_url) {
+    const cover = new Image(640, 640);
+    cover.addEventListener('error', () => {
+      round.cover = null;
+      if (game.soundtrack === round) renderSoundtrack();
+    });
+    cover.src = track.image_url;
+    round.cover = cover;
+  }
+  game.soundtrack = round;
+}
+
+/**
+ * Fills the "Who got it?" select. Runs once per round so that later renders
+ * never reset the choice.
+ * @param {Object|null} round - game.soundtrack.
+ */
+function buildSoundtrackWinners(round) {
+  const placeholder = new Option('Choose…', '');
+  placeholder.disabled = true;
+  const players = round ? game.players.map((p, i) => new Option(p.name, String(i))) : [];
+  soundtrackWinner.replaceChildren(placeholder, ...players, new Option('Nobody', NOBODY));
+  soundtrackWinner.value = round?.winner ?? '';
+}
+
+/** Re-renders the soundtrack dialog from game.soundtrack. */
+function renderSoundtrack() {
+  const round = game.soundtrack;
+  soundtrackPopup.classList.toggle('hidden', !round);
+  if (soundtrackWinner.round !== round) {
+    buildSoundtrackWinners(round);
+    soundtrackWinner.round = round;
+  }
+
+  const step = round?.step ?? SOUNDTRACK_STEP.INTRO;
+  soundtrackSteps.forEach(el => el.classList.toggle('hidden', el.dataset.soundtrackStep !== step));
+  soundtrackPopup.setAttribute('aria-labelledby', `soundtrack-${step}-heading`);
+
+  setText(soundtrackError, round?.error ?? '');
+  soundtrackError.classList.toggle('hidden', !round?.error);
+
+  // aria-disabled rather than disabled, so a busy button keeps keyboard focus.
+  btnSoundtrackPlay.setAttribute('aria-disabled', String(Boolean(round?.busy)));
+  btnSoundtrackReport.setAttribute('aria-disabled', String(Boolean(round?.busy)));
+  btnSoundtrackContinue.setAttribute('aria-disabled', String(Boolean(round?.busy) || !round?.winner));
+  soundtrackWinner.disabled = Boolean(round?.busy);
+  btnSoundtrackPlay.innerHTML = playPauseLabel();
+
+  // The answer is only written to the page once it is revealed.
+  const reveal = step === SOUNDTRACK_STEP.RESULT;
+  const caption = reveal ? (round.track.media_title || round.track.album || '') : '';
+  setText(soundtrackCaption, caption);
+  setText(soundtrackTrackName, reveal ? round.track.name : '');
+  setText(soundtrackTrackArtist, reveal ? round.track.artist : '');
+  setText(soundtrackTrackYear, reveal ? String(round.track.year) : '');
+
+  const cover = reveal ? round.cover : null;
+  soundtrackCover.classList.toggle('hidden', !cover);
+  if (!cover) {
+    soundtrackCover.replaceChildren();
+  } else if (cover.parentNode !== soundtrackCover) {
+    cover.alt = caption;
+    soundtrackCover.replaceChildren(cover);
+  }
+}
+
+btnSoundtrackStart.addEventListener('click', () => {
+  if (!game.soundtrack) return;
+  game.soundtrack.step = SOUNDTRACK_STEP.LISTEN;
+  render();
+  btnSoundtrackPlay.focus();
+});
+
+btnSoundtrackPlay.addEventListener('click', () => toggleRoundPlayback(game.soundtrack));
+
+btnSoundtrackReveal.addEventListener('click', () => {
+  const round = game.soundtrack;
+  if (!round || round.step !== SOUNDTRACK_STEP.LISTEN) return;
+  round.step = SOUNDTRACK_STEP.RESULT;
+  render();
+  // Start at the top so a short screen shows the answer before the buttons.
+  soundtrackWinner.focus({ preventScroll: true });
+  soundtrackCard.scrollTop = 0;
+});
+
+soundtrackWinner.addEventListener('change', () => {
+  if (!game.soundtrack) return;
+  game.soundtrack.winner = soundtrackWinner.value;
+  render();
+});
+
+btnSoundtrackContinue.addEventListener('click', () => {
+  const round = game.soundtrack;
+  if (!round || round.busy || game.report || round.step !== SOUNDTRACK_STEP.RESULT) return;
+  if (!round.winner) return;
+  closeRound('soundtrack', round.winner === NOBODY ? null : Number(round.winner));
+});
+
+btnSoundtrackReport.addEventListener('click', () => {
+  const round = game.soundtrack;
+  if (round && !round.busy) openReport(REPORT_SOURCE.SOUNDTRACK, round.track);
 });
 
 // ─── Drag ──────────────────────────────────────────────────────────────────
@@ -1266,6 +1477,7 @@ function render() {
   wildcardCount.textContent = currentPlayer()?.wildcards ?? 0;
   updateUI();
   renderLightning();
+  renderSoundtrack();
   renderReport();
 }
 

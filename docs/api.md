@@ -159,7 +159,7 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 
 ### GET /api/song
 
-**Description:** Return a random track from the active pool, excluding tracks already served in the current game. The served track ID is recorded server-side so it will not be returned again until `POST /api/players/init` resets the game. If a game filter is active (set via `POST /api/game/filter`), only matching tracks are eligible.
+**Description:** Return a random track from the active pool, excluding tracks already served in the current game. The served track ID is recorded server-side so it will not be returned again until `POST /api/players/init` resets the game. If a game filter is active (set via `POST /api/game/filter`), only matching tracks are eligible. Songs from the soundtrack playlist (`SOUNDTRACK_PLAYLIST_ID`) are left out, unless that would leave the pool empty.
 
 #### Query parameters
 | Parameter | Type | Default | Description |
@@ -180,6 +180,30 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 | Status | Meaning |
 |--------|---------|
 | `404` | No playable tracks remain in the pool (all played, pool empty, or no tracks with a valid year) |
+
+---
+
+### GET /api/soundtrack/song
+
+**Description:** Return a random song from the soundtrack playlist (`SOUNDTRACK_PLAYLIST_ID`) for a soundtrack round, excluding tracks already served in the current game. The served track ID is recorded in the same list as `GET /api/song`. The game filter does not apply.
+
+**Response:** `200` — `SoundtrackResponse`
+
+#### Response body
+| Field | Type | Description |
+|-------|------|-------------|
+| `track_id` | `str` | Spotify track ID |
+| `name` | `str` | Track title |
+| `artist` | `str` | Comma-separated artist names |
+| `album` | `str` | Album name |
+| `year` | `str` | 4-digit launch year of the film, series or game |
+| `image_url` | `str \| null` | Album cover URL |
+| `media_title` | `str \| null` | Film, series or game, when the album name does not say it |
+
+#### Errors
+| Status | Meaning |
+|--------|---------|
+| `404` | The soundtrack playlist is not loaded, or none of its songs are left |
 
 ---
 

@@ -17,6 +17,7 @@ Before starting, click **CONFIG** to customise the game:
 | **Points to win** | How many correct placements are needed to win. | 10 |
 | **Players** | Number of players in this game (1–4). Adding players creates a name field for each one. | 1 |
 | **Lightning rounds** | Turns [lightning rounds](#-lightning-rounds) on or off. They need 2 or more players. | On |
+| **Soundtrack rounds** | Turns [soundtrack rounds](#-soundtrack-rounds) on or off. They need 2 or more players. | On |
 | **Player names** | Display name for each player, shown in the game header. | Player 1, Player 2, … |
 
 > 💡 You must select a device before START becomes available.
@@ -208,6 +209,26 @@ If something is wrong with the song, click **REPORT SONG** before continuing (se
 
 ---
 
+## 🎬 Soundtrack rounds
+
+With 2 or more players, every time a turn ends there is also a 10% chance that a soundtrack round starts. Everyone hears a song from a film, TV series or video game and tries to **name where it is from**. A game can have as many soundtrack rounds as its **Points to win**.
+
+1. A popup announces the round. Click **START**, then **PLAY** to hear the song.
+2. Anyone can shout an answer at any time. Nothing is typed: the table decides who is right.
+3. Each player gets **one try**. A wrong answer puts you out for this round, and the others keep listening.
+4. When someone has answered, or everyone gives up, click **REVEAL**. The album cover shows the answer, with the title, song, artist and year below it.
+5. Choose who got it under **Who got it?**, or **Nobody**, and click **CONTINUE**.
+
+The **first correct answer** scores a point, and the card joins that player's timeline in its right place, whatever its year. This can win them the game!
+
+The year on the card is when the film, series or game came out, not when the song was recorded. For a series, it is the year it first aired. Some music was written for one film and made famous by another; the caption then names both, and either answer counts.
+
+If something is wrong with the song, click **REPORT SONG** before continuing (see [Reporting a song](#-reporting-a-song)). Nobody scores and a new soundtrack round starts, which doesn't count towards the maximum.
+
+> 💡 The songs come from one playlist, set with `SOUNDTRACK_PLAYLIST_ID` in `.config/.env`. They don't appear in normal turns or lightning rounds, unless your catalog filter leaves only soundtrack songs. When none are left, or the playlist isn't in your library, a normal turn is played instead.
+
+---
+
 ## 🔄 Full game flow
 
 ```mermaid
@@ -227,9 +248,13 @@ flowchart TD
 
     options -->|"NEXT TURN"| next["Next player's turn"]
     wrong -->|"NEXT TURN"| next
-    next --> lightning{"Lightning round?<br/>10% chance, 2+ players"}
-    lightning -->|"no: new song"| drawn
-    lightning -->|"yes"| guess["⚡ All players guess<br/>the year"]
+    next --> special{"Special round?<br/>10% lightning, 10% soundtrack<br/>2+ players"}
+    special -->|"no: new song"| drawn
+    special -->|"🎬 soundtrack"| listen["Players name the film,<br/>series or game: one try each"]
+    listen -->|"REVEAL"| cover["Album cover shown<br/>first correct answer:<br/>card and score + 1"]
+    cover -->|"CONTINUE"| lwin
+    cover -->|"REPORT SONG: nobody scores"| listen
+    special -->|"⚡ lightning"| guess["⚡ All players guess<br/>the year"]
     guess -->|"SUBMIT"| result["Song revealed<br/>closest guess not after the real year:<br/>card and score + 1"]
     result -->|"CONTINUE"| lwin{"Points to win reached?"}
     lwin -->|"yes"| won

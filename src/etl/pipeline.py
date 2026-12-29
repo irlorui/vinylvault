@@ -86,6 +86,7 @@ def run_etl(
     status: dict,
     songs_to_delete_csv: Path | None = None,
     reported_songs_sql: Path | None = None,
+    soundtrack_playlist_uri: str | None = None,
 ) -> None:
     """Run the full ETL pipeline for a list of playlist URIs.
 
@@ -96,6 +97,9 @@ def run_etl(
     survive the upsert. As the last step, removes duplicate songs, so corrected
     years are the ones compared. A failure in either ends the run with status
     `error`.
+
+    Tracks of `soundtrack_playlist_uri` are kept even if their album looks like
+    a compilation, and are never merged with copies from other playlists.
     """
     db.run_migrations()
 
@@ -213,7 +217,12 @@ def run_etl(
         logger.info("Enriching genres for %d unique artists", len(unique_artist_ids))
         enrich_genres(sp, list(unique_artist_ids), db)
 
-        track_rows = transform_tracks(all_tracks)
+        soundtrack_track_ids = {
+            t["id"]
+            for t in playlist_track_map.get(soundtrack_playlist_uri or "", [])
+            if t.get("id")
+        }
+        track_rows = transform_tracks(all_tracks, soundtrack_track_ids)
         if track_rows:
             result = db.upsert_records("tracks", track_rows, primary_key="track_uri")
             status["tracks_upserted"] = result.get("inserted", 0) + result.get(
@@ -226,7 +235,7 @@ def run_etl(
         _delete_songs_from_csv(db, songs_to_delete_csv)
         if reported_songs_sql is not None:
             apply_reported_songs(db, reported_songs_sql)
-        remove_duplicate_tracks(db)
+        remove_duplicate_tracks(db, soundtrack_playlist_uri)
 
         status.update({"status": "done", "finished_at": datetime.now(timezone.utc)})
         logger.info("ETL complete: %d tracks upserted", status["tracks_upserted"])

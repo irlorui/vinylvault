@@ -32,6 +32,7 @@ from src.backend.models import (
     PlaylistInfo,
     ReferenceYearResponse,
     ReportSongRequest,
+    SoundtrackResponse,
     TrackResponse,
 )
 from src.backend.score import GamePlayers
@@ -40,8 +41,10 @@ from src.backend.spotify import (
     get_random_track,
     get_spotify_client,
     pause_track,
+    pick_random_track,
     play_track,
     resume_track,
+    to_track_response,
 )
 from src.etl.db import close_db_client, get_db_client
 from src.etl.models import (
@@ -67,6 +70,8 @@ async def lifespan(app: FastAPI):
     app.state.sp = await run_in_threadpool(get_spotify_client)
 
     db = await run_in_threadpool(get_db_client)
+    # The track query needs every column, even on a DB that was never migrated.
+    await run_in_threadpool(db.run_migrations)
     app.state.etl_status = {
         "status": "idle",
         "playlists_processed": 0,
@@ -385,7 +390,11 @@ async def get_song(
         default="", description="Comma-separated playlist IDs to draw from"
     ),  # noqa: E501
 ) -> TrackResponse:
-    """Return a random track, optionally filtered to a subset of playlists."""
+    """Return a random track, optionally filtered to a subset of playlists.
+
+    Soundtrack songs are kept for soundtrack rounds, unless the selection has
+    no other songs.
+    """
     if playlists:
         selected = {p for p in playlists.split(",") if p}
         seen: set[str] = set()
@@ -400,10 +409,51 @@ async def get_song(
     filtered_ids = request.app.state.filtered_track_ids
     if filtered_ids is not None:
         pool = [t for t in pool if t["id"] in filtered_ids]
+    soundtrack = tracks_by_playlist.get(get_settings().soundtrack_playlist_id, [])
+    soundtrack_ids = {t["id"] for t in soundtrack}
+    # Judged on the pool, not on played songs: a used-up pool must still give 404.
+    pool = [t for t in pool if t["id"] not in soundtrack_ids] or pool
 
     track = get_random_track(pool, request.app.state.played_ids)
     request.app.state.played_ids.add(track.track_id)
     return track
+
+
+@app.get("/api/soundtrack/song", response_model=SoundtrackResponse)
+async def get_soundtrack_song(
+    request: Request,
+    tracks_by_playlist: dict[str, list[dict]] = Depends(get_tracks_by_playlist),
+) -> SoundtrackResponse:
+    """Return a random unplayed song from the soundtrack playlist.
+
+    The catalog filter does not apply to soundtrack rounds.
+
+    Args:
+        request: Current request, used to read and update the played songs.
+        tracks_by_playlist: Cached tracks of every loaded playlist.
+
+    Returns:
+        The song, with its album cover and media title.
+
+    Raises:
+        HTTPException: 404 if the soundtrack playlist is not loaded or has no
+            unplayed songs.
+    """
+    tracks = tracks_by_playlist.get(get_settings().soundtrack_playlist_id)
+    if tracks is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Soundtrack playlist not loaded. Sync it with the ETL first.",
+        )
+    track = pick_random_track(tracks, request.app.state.played_ids)
+    if track is None:
+        raise HTTPException(status_code=404, detail="No soundtrack songs left.")
+    request.app.state.played_ids.add(track["id"])
+    return SoundtrackResponse(
+        **to_track_response(track).model_dump(),
+        image_url=track["album"].get("image_url"),
+        media_title=track.get("media_title"),
+    )
 
 
 @app.get("/api/devices", response_model=list[DeviceResponse])
@@ -490,6 +540,7 @@ async def run_etl_route(
         status,
         Path(get_settings().songs_to_delete_csv_filepath),
         get_settings().reported_songs_sql_path,
+        get_settings().soundtrack_playlist_id,
     )
     return ETLStatusResponse(
         status="running",
@@ -534,6 +585,7 @@ async def import_playlist(
         status,
         Path(get_settings().songs_to_delete_csv_filepath),
         get_settings().reported_songs_sql_path,
+        get_settings().soundtrack_playlist_id,
     )
     return ETLStatusResponse(
         status="running",

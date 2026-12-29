@@ -216,7 +216,8 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 #win-score-select,
-#lightning-select {
+#lightning-select,
+#soundtrack-select {
   background: transparent;
   color: #e0e0e0;
   border: none;
@@ -226,9 +227,11 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 #win-score-select:focus,
-#lightning-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
+#lightning-select:focus,
+#soundtrack-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
 #win-score-select:hover,
-#lightning-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
+#lightning-select:hover,
+#soundtrack-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
 
 .config-hint {
   font-size: 0.8rem;
@@ -740,10 +743,10 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1.5px solid var(--color-border-dim);
 }
 
-/* ─── Lightning round ─────────────────────────────────────────────────────── */
+/* ─── Special rounds ──────────────────────────────────────────────────────── */
 
 /* Below the report dialog (z-index 110), which opens on top of a round. */
-#lightning-popup {
+.round-popup {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.75);
@@ -753,7 +756,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   z-index: 100;
 }
 
-#lightning-card {
+.round-card {
   background: #1a1a1a;
   border: 2px solid var(--color-accent);
   border-radius: var(--radius-card);
@@ -771,14 +774,14 @@ button:disabled { opacity: 0.3; cursor: default; }
   animation: pop-in 0.25s ease;
 }
 
-.lightning-step {
+.round-step {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1.25rem;
 }
 
-.lightning-heading {
+.round-heading {
   color: var(--color-accent);
   font-size: 1.25rem;
   letter-spacing: 0.15em;
@@ -786,7 +789,7 @@ button:disabled { opacity: 0.3; cursor: default; }
   text-transform: uppercase;
 }
 
-.lightning-message { font-size: 1.15rem; line-height: 1.5; }
+.round-message { font-size: 1.15rem; line-height: 1.5; }
 
 #lightning-order {
   padding-left: 1.5em; /* room for the numbers, so long names wrap beside them */
@@ -796,6 +799,8 @@ button:disabled { opacity: 0.3; cursor: default; }
   line-height: 1.6;
   max-width: 100%;
 }
+
+/* ─── Lightning round ─────────────────────────────────────────────────────── */
 
 .lightning-list {
   list-style: none;
@@ -874,9 +879,9 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 #lightning-winner { font-size: 1.4rem; font-weight: 700; }
 
-.btn-lightning-primary { background: var(--color-accent); color: #111; }
+.btn-round-primary { background: var(--color-accent); color: #111; }
 
-#lightning-popup button[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+.round-popup button[aria-disabled="true"] { opacity: 0.3; cursor: default; }
 
 /* Narrow phones: give the player names more of each guess row. */
 @media (max-width: 420px) {
@@ -885,6 +890,57 @@ button:disabled { opacity: 0.3; cursor: default; }
     column-gap: 0.5rem;
   }
 }
+
+/* ─── Soundtrack round ────────────────────────────────────────────────────── */
+
+/* Tighter than the other steps so the result fits a small laptop screen. */
+.round-step[data-soundtrack-step="result"] { gap: 0.75rem; }
+
+#soundtrack-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+#soundtrack-cover { width: min(100%, 16rem, 32vh); }
+
+#soundtrack-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-panel);
+}
+
+#soundtrack-caption { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+#soundtrack-track-name { font-size: 1.1rem; }
+#soundtrack-track-artist { font-size: 1rem; color: var(--color-text-dim); }
+#soundtrack-track-year { font-size: 1.4rem; font-weight: 700; }
+
+.soundtrack-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+  max-width: 100%;
+}
+
+#soundtrack-winner {
+  max-width: 100%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1.5px solid var(--color-border-dim);
+  border-radius: var(--radius-panel);
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-size: 1.15rem;
+}
+
+#soundtrack-winner:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 
 /* ─── Timeline ────────────────────────────────────────────────────────────── */
 

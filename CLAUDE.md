@@ -44,7 +44,7 @@ src/
                   # _spotify_op context manager wraps playback calls (converts 403 → HTTPException)
     main.py       # FastAPI app: lifespan loads DuckDB first, then hydrates tracks from DB into
                   # app.state; Depends() injection functions; all API routes + static mount;
-                  # _CURRENT_YEAR and _EARLIEST_YEAR constants
+                  # _EARLIEST_YEAR constant; lifespan runs DB migrations before loading tracks
   etl/
     db.py         # DuckDBClient (thin connection wrapper), get_db_client()/close_db_client() singleton,
                   # _SCHEMA_DDL for raw.playlists / raw.artists / raw.tracks / raw.playlist_tracks
@@ -105,6 +105,7 @@ docs/
 | `GET`  | `/api/environment` | `is_dev`: whether the database in use is in a `dev` folder (`EnvironmentResponse`) |
 | `GET`  | `/api/reference-year` | Random anchor year 1960–now (`ReferenceYearResponse`) |
 | `GET`  | `/api/song` | Random track, optional `?playlists=id1,id2&exclude=id1,id2` (`TrackResponse`) |
+| `GET`  | `/api/soundtrack/song` | Random unplayed soundtrack-playlist song with `image_url` and `media_title` (`SoundtrackResponse`; 404 if none left) |
 | `GET`  | `/api/playlists` | All active playlists (`list[PlaylistInfo]`) |
 | `GET`  | `/api/devices` | List available Spotify devices (`list[DeviceResponse]`) |
 | `PUT`  | `/api/device/{device_id}` | Pin a device for playback (204) |
@@ -137,7 +138,7 @@ docs/
 idle → started → placing → placed → started  (correct reveal → NEXT TURN or NEW SONG)
                                   → wrong → started  (wrong reveal: popup with NEXT TURN / REPORT SONG)
                           → won  (score reaches game.winScore)
-end of any turn → lightning → placing  (or → won)
+end of any turn → lightning or soundtrack → placing  (or → won)
 ```
 
 - **`idle`**: only START button shown
@@ -146,6 +147,7 @@ end of any turn → lightning → placing  (or → won)
 - **`placed`**: card moved into timeline (still draggable to change position), REVEAL enabled
 - **`wrong`**: pending card animates red then disappears; wrong popup shown with the song's details
 - **`lightning`**: popup where all players guess the year of one song; normal controls hidden
+- **`soundtrack`**: popup where players name the film, series or game of one song; normal controls hidden
 - **`won`**: full-screen congratulations overlay; PLAY AGAIN resets to `idle`
 
 `render()` calls `renderTimeline()` + `renderPlayers()` + `updateUI()` on every state change.
@@ -158,7 +160,11 @@ After a correct reveal the current player's turn doesn't end immediately — `ga
 
 Reporting (REPORT SONG, after a right or wrong card) opens a three-step dialog (`REPORT_STEP`: choose → confirm → done) driven by `game.report` and `renderReport()`. A successful report discards the card, takes back its point if it had scored, and lets the same player draw again.
 
-**Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): `advanceTurn()` rolls `LIGHTNING_PROBABILITY` (10%) at the end of every turn, up to `game.winScore` rounds per game (`game.lightningCount`; replacements after a report don't count). State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The highest guess that is not after the real year wins (`lightningWinnerPosition()`); if every guess is later, nobody scores. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
+**Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): `advanceTurn()` rolls once in `pickRound()` at the end of every turn (`LIGHTNING_PROBABILITY`, 10%), up to `game.winScore` rounds per game (`game.lightningCount`; replacements after a report don't count). State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The highest guess that is not after the real year wins (`lightningWinnerPosition()`); if every guess is later, nobody scores. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
+
+**Soundtrack rounds** (2+ players, 10%, same single roll and per-game cap as lightning): state in `game.soundtrack` (`SOUNDTRACK_STEP`: intro → listen → result). Players answer out loud; the winner or Nobody is picked in a dropdown after the cover is revealed. `closeRound()` is shared with lightning (score, card by year, win check, next song). If no soundtrack song can be fetched, a normal turn is played.
+
+**Soundtrack playlist** (`Settings.soundtrack_playlist_id`, env `SOUNDTRACK_PLAYLIST_ID`): its songs are identified by the playlist, not by genre. `GET /api/song` leaves them out unless that empties the pool. `release_year` is the launch year of the original film/series/game, set in `reported_songs.sql`; `media_title` (same script, block above the first `-- song:` entry) is the reveal caption when the album name isn't clear. The ETL exempts them from the compilation filter and never merges them with copies from other playlists.
 
 ## Frontend structure (script.js)
 
@@ -187,6 +193,7 @@ SPOTIPY_REDIRECT_URI=http://127.0.0.1:8888/callback
 PLAYLIST_ID=
 DUCKDB_FILEPATH=data/vinylvault.duckdb   # optional, overrides default path
 PLAYLIST_CSV_FILEPATH=data/playlists.csv  # optional, overrides default path
+SOUNDTRACK_PLAYLIST_ID=                   # optional, playlist used for soundtrack rounds
 ```
 
 ## Agent routing

@@ -26,6 +26,13 @@ class TrackResponse(BaseModel):
     year: str  # Spotify returns "YYYY-MM-DD"; we slice to 4 chars in get_random_track
 
 
+class SoundtrackResponse(TrackResponse):
+    """A soundtrack round song, with what is shown at the reveal."""
+
+    image_url: str | None  # album cover
+    media_title: str | None  # set only when the album name is not enough
+
+
 class ReferenceYearResponse(BaseModel):
     """A randomly selected anchor year for the game timeline."""
 
