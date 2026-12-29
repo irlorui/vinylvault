@@ -17,6 +17,8 @@ Before starting, click **CONFIG** to customise the game:
 | **Points to win** | How many correct placements are needed to win. | 10 |
 | **Players** | Number of players in this game (1–4). Adding players creates a name field for each one. | 1 |
 | **Lightning rounds** | Turns [lightning rounds](#-lightning-rounds) on or off. They need 2 or more players. | On |
+| **Soundtrack rounds** | Turns [soundtrack rounds](#-soundtrack-rounds) on or off. They need 2 or more players. | On |
+| **Classical music rounds** | Turns [classical music rounds](#-classical-music-rounds) on or off. They need 2 or more players. | On |
 | **Player names** | Display name for each player, shown in the game header. | Player 1, Player 2, … |
 
 > 💡 You must select a device before START becomes available.
@@ -52,7 +54,7 @@ The example below shows incorrect years caused by this:
 | Track | Problem | Fix |
 |-------|---------|-----|
 | Elvis Presley — *Suspicious Minds* | Sourced from a compilation | Add the original album version to the playlist instead |
-| Beethoven — classical works | No original release year exists | No fix available — avoid Classical Music playlists |
+| Beethoven — classical works | The album year is that of the recording, not of the piece | Avoid classical music in normal playlists. For [classical music rounds](#-classical-music-rounds), correct the year with **REPORT SONG** |
 
 > ⚠️ **Avoid compilation albums in your playlist.** Remastered editions are fine — they usually retain the original album year.
 
@@ -146,7 +148,7 @@ Then choose what to do with the song:
 | **DELETE SONG** | Removes the song from your catalog | ❌ No |
 | **REPORT FOR LATER** | Keeps the song but marks it as waiting for review | ⏸️ Not until it has been reviewed |
 
-The year must be a 4-digit number between **1900** and the **current year**, and different from the one shown.
+The year must be a 4-digit number between **1900** (**1600** for classical pieces) and the **current year**, and different from the one shown.
 
 Before anything changes, the game asks you to **confirm**. Click **BACK** to choose something else or **CANCEL** to leave the song as it is. A message then tells you when the action is done.
 
@@ -183,9 +185,23 @@ SKIP is greyed out when the current player's wildcard count is zero.
 
 ---
 
+## 🎲 Events
+
+With 2 or more players, **one event takes place after every full round**: each player takes a turn, then the event is played, then the first player starts the next round. The game picks one of these at random, with equal chances:
+
+- ⚡ [Lightning rounds](#-lightning-rounds)
+- 🎬 [Soundtrack rounds](#-soundtrack-rounds)
+- 🎼 [Classical music rounds](#-classical-music-rounds)
+
+You can turn each one off in **CONFIG**. An event that has no songs left is no longer picked. With all of them off or out of songs, the game goes on without events.
+
+> 💡 Wildcards can't be earned or spent during an event.
+
+---
+
 ## ⚡ Lightning rounds
 
-With 2 or more players, every time a turn ends there is a 15% chance that a lightning round starts before the next player's turn. A game can have as many lightning rounds as its **Points to win** (10 by default). All players guess the **exact year** of the same song.
+All players guess the release year of the same song, and the **closest guess that isn't after the real year** wins the point.
 
 ![Lightning round pop-up window](images/lightning_round_starter.png)
 
@@ -195,14 +211,66 @@ With 2 or more players, every time a turn ends there is a 15% chance that a ligh
 
 ![Lightning round Player inputs](images/lightning_round_inputs.png)
 
-- 🟢 **Someone guessed the exact year.** They score a point and the card joins their timeline. This can win them the game!
-- 🔴 **Nobody guessed it.** Nobody scores.
+![Lightning round result](images/lightning_round_result.png)
+
+- 🟢 **At least one guess is the real year or earlier.** The closest of those guesses scores a point and the card joins that player's timeline. This can win them the game!
+- 🔴 **Every guess is after the real year.** Nobody scores.
+
+For example, if the song is from 1980 and the guesses are 1970, 1978 and 1981, the player who said 1978 wins. 1981 is closer, but it is after the real year.
 
 Click **CONTINUE** to go on with the next player's turn.
 
-If something is wrong with the song, click **REPORT SONG** before continuing (see [Reporting a song](#-reporting-a-song)). Nobody scores, and a new lightning round starts right away with another song. It replaces the reported one, so it doesn't count towards the maximum.
+If something is wrong with the song, click **REPORT SONG** before continuing (see [Reporting a song](#-reporting-a-song)). Nobody scores, and a new lightning round starts right away with another song.
 
-> 💡 Wildcards can't be earned or spent during a lightning round. You can turn lightning rounds off in **CONFIG**.
+---
+
+## 🎬 Soundtrack rounds
+
+Everyone hears a song from a film, TV series or video game and tries to **name where it is from**.
+
+![Soundtrack round pop-up window](images/soundtrack_round_starter.png)
+
+1. A popup announces the round. Click **START**, then **PLAY** to hear the song.
+2. Anyone can shout an answer at any time. Nothing is typed: the table decides who is right.
+3. Each player gets **one try**. A wrong answer puts you out for this round, and the others keep listening.
+4. When someone has answered, or everyone gives up, click **REVEAL**. The album cover shows the answer, with the title, song, artist and year below it.
+5. Under **Who got it?**, click the name of the player who got it, or **Nobody**, and click **CONTINUE**.
+
+![Soundtrack round result](images/soundtrack_round_result.png)
+
+The **first correct answer** scores a point, and the card joins that player's timeline in its right place, whatever its year. This can win them the game!
+
+The year on the card is when the film, series or game came out, not when the song was recorded. For a series, it is the year it first aired. Some music was written for one film and made famous by another; the caption then names both, and either answer counts.
+
+If something is wrong with the song, click **REPORT SONG** before continuing (see [Reporting a song](#-reporting-a-song)). Nobody scores and a new soundtrack round starts.
+
+> 💡 The songs come from one playlist, set with `SOUNDTRACK_PLAYLIST_ID` in `.config/.env`. They don't appear in normal turns or lightning rounds, unless your catalog filter leaves only event songs.
+
+---
+
+## 🎼 Classical music rounds
+
+One player hears a piece of classical music and has to **name its composer**. The player is picked at random, but nobody is picked twice until everyone has been picked once.
+
+![Classical music round pop-up window](images/classical_round_starter.png)
+
+1. A popup announces the event and the chosen player. Click **START**, then **PLAY** to hear the piece.
+2. Only the chosen player may answer, out loud, and gets **one guess**.
+3. Click **REVEAL** to see the composer, with the album cover, the piece, the performers and the year.
+4. Click **GOT IT** if the answer was right, or **MISSED** if it wasn't.
+
+![Classical music round question](images/classical_round_question.png)
+
+![Classical music round result](images/classical_round_result.png)
+
+- 🟢 **Got it.** The player scores a point, and the card joins their timeline in its right place. This can win them the game!
+- 🔴 **Missed.** Nobody scores.
+
+The year on the card is when the piece was composed or first performed, not when it was recorded.
+
+If something is wrong with the piece, click **REPORT SONG** (see [Reporting a song](#-reporting-a-song)). Nobody scores and the same player gets another piece.
+
+> 💡 The pieces come from one playlist, set with `CLASSICAL_PLAYLIST_ID` in `.config/.env`. Like soundtrack songs, they don't appear in normal turns or lightning rounds.
 
 ---
 
@@ -225,10 +293,19 @@ flowchart TD
 
     options -->|"NEXT TURN"| next["Next player's turn"]
     wrong -->|"NEXT TURN"| next
-    next --> lightning{"Lightning round?<br/>15% chance, 2+ players"}
-    lightning -->|"no: new song"| drawn
-    lightning -->|"yes"| guess["⚡ All players guess<br/>the exact year"]
-    guess -->|"SUBMIT"| result["Song revealed<br/>exact guess: card and score + 1"]
+    next --> special{"Full round played?<br/>2+ players"}
+    special -->|"no: new song"| drawn
+    special -->|"yes"| pick{"Random event"}
+    pick -->|"🎼 classical"| composer["One random player<br/>names the composer"]
+    composer -->|"REVEAL"| answer["Composer shown<br/>GOT IT: card and score + 1<br/>MISSED: nobody scores"]
+    answer --> lwin
+    answer -->|"REPORT SONG: nobody scores"| composer
+    pick -->|"🎬 soundtrack"| listen["Players name the film,<br/>series or game: one try each"]
+    listen -->|"REVEAL"| cover["Album cover shown<br/>first correct answer:<br/>card and score + 1"]
+    cover -->|"CONTINUE"| lwin
+    cover -->|"REPORT SONG: nobody scores"| listen
+    pick -->|"⚡ lightning"| guess["⚡ All players guess<br/>the year"]
+    guess -->|"SUBMIT"| result["Song revealed<br/>closest guess not after the real year:<br/>card and score + 1"]
     result -->|"CONTINUE"| lwin{"Points to win reached?"}
     lwin -->|"yes"| won
     lwin -->|"no: new song"| drawn

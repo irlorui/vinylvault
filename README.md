@@ -69,6 +69,8 @@ src/
     pipeline.py    # ETL orchestrator: fetch → enrich → transform → upsert → delete → replay reports → remove duplicates
     reported_songs.py # records player reports in reported_songs.sql and replays them
     duplicates.py  # removes songs with the same title and artists, keeping the earliest year
+    musicbrainz.py # MusicBrainz client, used to check release years
+    playlist_update.py # compares a playlist with MusicBrainz and writes the approved corrections
     db.py          # DuckDBClient wrapper + migrations runner
     enricher.py    # genre enrichment via batched sp.artists() calls
     transformer.py # Spotify dicts → DB rows and DB rows → game format
@@ -79,6 +81,7 @@ src/
     routes.py      # GET /api/analytics/* endpoints
   cli/
     run_etl.py     # CLI runner: python -m src.cli.run_etl
+    update_playlist.py # check and correct one playlist: python -m src.cli.update_playlist
   frontend/
     index.html / script.js / styles.css    # main game UI, served at "/" by StaticFiles
     catalog.html                           # Song Catalog page with charts and multi-filter support

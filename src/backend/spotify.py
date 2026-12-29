@@ -47,7 +47,7 @@ def fetch_all_tracks_enriched(sp: spotipy.Spotify, playlist_id: str) -> list[dic
     tracks = []
     result = sp.playlist_tracks(
         playlist_id,
-        fields="items(added_at,track(id,name,uri,artists(id,name),album(id,name,release_date))),next",
+        fields="items(added_at,track(id,name,uri,external_ids(isrc),artists(id,name),album(id,name,release_date,images))),next",
         limit=100,
     )
     while result:
@@ -70,10 +70,18 @@ def get_playlist_name(sp: spotipy.Spotify, playlist_id: str) -> str:
     return result["name"]
 
 
-def get_random_track(
+def pick_random_track(
     tracks: list[dict], exclude: set[str] | None = None
-) -> TrackResponse:
-    """Return a random track from a pre-fetched list, skipping any excluded IDs."""
+) -> dict | None:
+    """Pick a random playable track dict, skipping any excluded IDs.
+
+    Args:
+        tracks: Pre-fetched tracks in game format.
+        exclude: IDs that must not be picked.
+
+    Returns:
+        The chosen track, or None if no playable track is left.
+    """
     available = [
         t
         for t in tracks
@@ -82,9 +90,11 @@ def get_random_track(
     ]
     if exclude is not None:
         available = [t for t in available if t["id"] not in exclude]
-    if not available:
-        raise HTTPException(status_code=404, detail="No playable tracks in playlist.")
-    track = random.choice(available)
+    return random.choice(available) if available else None
+
+
+def to_track_response(track: dict) -> TrackResponse:
+    """Build the API response for a game-format track dict."""
     return TrackResponse(
         track_id=track["id"],
         name=track["name"],
@@ -92,6 +102,16 @@ def get_random_track(
         album=track["album"].get("name", ""),
         year=track["album"]["release_date"][:4],
     )
+
+
+def get_random_track(
+    tracks: list[dict], exclude: set[str] | None = None
+) -> TrackResponse:
+    """Return a random track from a pre-fetched list, skipping any excluded IDs."""
+    track = pick_random_track(tracks, exclude)
+    if track is None:
+        raise HTTPException(status_code=404, detail="No playable tracks in playlist.")
+    return to_track_response(track)
 
 
 def get_devices(sp: spotipy.Spotify) -> list[DeviceResponse]:

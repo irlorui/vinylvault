@@ -86,6 +86,8 @@ def run_etl(
     status: dict,
     songs_to_delete_csv: Path | None = None,
     reported_songs_sql: Path | None = None,
+    event_playlist_uris: list[str] | None = None,
+    force: bool = False,
 ) -> None:
     """Run the full ETL pipeline for a list of playlist URIs.
 
@@ -96,6 +98,13 @@ def run_etl(
     survive the upsert. As the last step, removes duplicate songs, so corrected
     years are the ones compared. A failure in either ends the run with status
     `error`.
+
+    Tracks of the `event_playlist_uris` playlists are kept even if their album
+    looks like a compilation, and are only merged with copies from the same
+    event playlist. A track in two of them belongs to the first one listed.
+
+    A playlist with no tracks added since its last run is skipped unless
+    ``force`` is set (needed to pick up removed songs).
     """
     db.run_migrations()
 
@@ -120,16 +129,18 @@ def run_etl(
         for playlist_uri in playlist_ids:
             # --- skip check ---
             try:
-                row = db.connection.execute(
-                    """
-                    SELECT last_track_added_at
-                    FROM metadata.etl_log
-                    WHERE playlist_id = ? AND status = 'done'
-                    ORDER BY finished_at DESC
-                    LIMIT 1
-                    """,
-                    [playlist_uri],
-                ).fetchone()
+                row = None
+                if not force:
+                    row = db.connection.execute(
+                        """
+                        SELECT last_track_added_at
+                        FROM metadata.etl_log
+                        WHERE playlist_id = ? AND status = 'done'
+                        ORDER BY finished_at DESC
+                        LIMIT 1
+                        """,
+                        [playlist_uri],
+                    ).fetchone()
                 if row is not None:
                     watermark = row[0].replace(tzinfo=timezone.utc)
                     max_added_at = _fetch_max_added_at(sp, playlist_uri)
@@ -213,7 +224,12 @@ def run_etl(
         logger.info("Enriching genres for %d unique artists", len(unique_artist_ids))
         enrich_genres(sp, list(unique_artist_ids), db)
 
-        track_rows = transform_tracks(all_tracks)
+        event_playlist_by_track: dict[str, str] = {}
+        for event_uri in event_playlist_uris or []:
+            for track in playlist_track_map.get(event_uri, []):
+                if track.get("id"):
+                    event_playlist_by_track.setdefault(track["id"], event_uri)
+        track_rows = transform_tracks(all_tracks, event_playlist_by_track)
         if track_rows:
             result = db.upsert_records("tracks", track_rows, primary_key="track_uri")
             status["tracks_upserted"] = result.get("inserted", 0) + result.get(
@@ -226,7 +242,7 @@ def run_etl(
         _delete_songs_from_csv(db, songs_to_delete_csv)
         if reported_songs_sql is not None:
             apply_reported_songs(db, reported_songs_sql)
-        remove_duplicate_tracks(db)
+        remove_duplicate_tracks(db, event_playlist_uris)
 
         status.update({"status": "done", "finished_at": datetime.now(timezone.utc)})
         logger.info("ETL complete: %d tracks upserted", status["tracks_upserted"])

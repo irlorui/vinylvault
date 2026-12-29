@@ -198,3 +198,24 @@ def test_run_etl_compares_corrected_years(db, tmp_path):
         run_etl([], MagicMock(), db, status, reported_songs_sql=script)
     assert status["status"] == "done"
     assert _ids(db) == [2]
+
+
+def test_run_etl_force_ignores_the_no_new_tracks_check(db):
+    """A forced run fetches even an unchanged playlist."""
+    db.connection.execute(
+        "INSERT INTO metadata.etl_log (playlist_id, status, started_at, finished_at,"
+        " last_track_added_at) VALUES ('pl1', 'done', now(), now(), '2030-01-01')"
+    )
+    status: dict = {}
+    with (
+        patch("src.etl.pipeline._fetch_max_added_at") as max_added,
+        patch("src.etl.pipeline.get_playlist_name", return_value="P"),
+        patch("src.etl.pipeline.fetch_all_tracks_enriched", return_value=[]) as fetch,
+        patch("src.etl.pipeline.enrich_genres"),
+    ):
+        sp = MagicMock()
+        sp.playlist.return_value = {"name": "P"}
+        run_etl(["pl1"], sp, db, status, force=True)
+    max_added.assert_not_called()
+    fetch.assert_called_once()
+    assert status["status"] == "done", status["error"]

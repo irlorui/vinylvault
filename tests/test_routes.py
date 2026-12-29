@@ -884,7 +884,7 @@ def _current_year():
 
 
 @pytest.mark.parametrize(
-    "year", [1899, _current_year() + 1, 1975.5, 1975.0, "1975", "abc", True, None]
+    "year", [1599, _current_year() + 1, 1975.5, 1975.0, "1975", "abc", True, None]
 )
 def test_report_correct_rejects_invalid_year(client, mock_record, year):
     res = client.post(_REPORT_URL, json={"action": "correct", "year": year})
@@ -909,7 +909,7 @@ def test_report_rejects_invalid_body(client, mock_record, body):
     mock_record.assert_not_called()
 
 
-@pytest.mark.parametrize("year", [1900, _current_year()])
+@pytest.mark.parametrize("year", [1600, _current_year()])
 def test_report_correct_accepts_boundary_years(client, mock_record, year):
     res = client.post(_REPORT_URL, json={"action": "correct", "year": year})
     assert res.status_code == 204

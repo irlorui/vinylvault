@@ -39,11 +39,27 @@ When no arguments are given, the CLI reads from `data/playlists.csv` (see [CSV f
 | Flag | Description |
 |------|-------------|
 | `--migrate` | Apply DB migrations and `reported_songs.sql` only; skip all playlist processing |
+| `--force` | Sync even if no songs were added since the last run, for example after removing songs from a playlist |
 | `--csv PATH` | Use a different CSV file (default: `data/playlists.csv`) |
 
 ### Via HTTP API
 
 `POST /api/etl/run` triggers the pipeline as a background task and returns `202 Accepted` immediately. Poll `GET /api/etl/status` to track progress. See [API Reference](api.md#post-apietlrun) for the full contract.
+
+### Updating and correcting one playlist
+
+In Claude Code, `/update-playlist <playlist>` syncs a playlist and corrects its years, song titles and event answers. You approve all changes in one table before anything is written. It uses these commands, which also work on their own. Stop the server first, because it locks the database:
+
+```bash
+uv run python -m src.cli.update_playlist check <playlist> --limit 50
+uv run python -m src.cli.update_playlist apply data/updates/<playlist_id>.json
+```
+
+- **`check`** compares the live playlist with the database and looks up every song that isn't `reviewed` on MusicBrainz, by ISRC and by title and artist. A year is *sure* only if both agree. The result goes to a JSON file; the database isn't changed. Run it again to resume.
+- **`apply`** makes a backup, writes the entries marked `"decision": "accept"` to `reported_songs.sql`, syncs the playlist and verifies the result. If anything fails, it restores the backup.
+- **`measure`** compares the lookups with years you've already corrected, to see how reliable they are.
+- Use `--db dev` for the dev database. `--copy-from data/exe` also copies the playlist's earlier corrections.
+- `MUSICBRAINZ_CONTACT` in `.config/.env` is optional: MusicBrainz asks apps for a contact address. Nothing is sent if it's blank.
 
 ---
 
@@ -89,7 +105,7 @@ Before fetching a playlist, the pipeline queries `metadata.etl_log` for the most
 
 Paginates through the Spotify playlist API (100 tracks/page) collecting:
 - Track ID, name, URI
-- Album ID, name, release date
+- Album ID, name, release date and cover images
 - Artist IDs and names
 - `added_at` timestamp (used for watermarking)
 
@@ -107,6 +123,10 @@ After all playlists are fetched, unique artist IDs are batched into groups of 50
 
 - **Compilation filter** — `_is_compilation_album` checks the album name against a list of patterns (Greatest Hits, Best Of, Éxitos, year ranges like 1982–1994, etc.). Matching tracks are dropped entirely so their incorrect release year (the compilation's year, not the original) never enters the DB.
 - **Cross-ID deduplication** — tracks with the same lowercase title and artist set that appear under multiple Spotify IDs (e.g. a reissue) are merged, keeping the earliest release year.
+
+**Event playlists:** songs in the playlists set by `SOUNDTRACK_PLAYLIST_ID` (soundtrack rounds) and `CLASSICAL_PLAYLIST_ID` (classical music rounds) are treated differently. They skip the compilation filter, and are only merged with copies from the same event playlist (here and in step 10), because their year is that of the film, series, game or composition and their cover is part of the answer. Their years are corrected in `reported_songs.sql`.
+
+The URL of the largest album cover is stored in `album_image_url`.
 
 Artists and genres are stored in separate linking tables, not in the tracks table.
 
@@ -144,6 +164,8 @@ UPDATE raw.tracks SET release_year = 1969, status = 'reviewed' WHERE track_uri =
 | `review` | `UPDATE` with `status = 'in_review'` |
 | `delete` | `DELETE` from `raw.tracks_artists`, `raw.playlist_tracks` and `raw.tracks` |
 
+**Event answers:** the script can also set `media_title`, the answer shown at an event's reveal: the film, series or game when the album name doesn't say it, or the composer of a classical piece. Keep these statements above the first `-- song:` entry, so that reporting a song doesn't overwrite them.
+
 **Reviewing a song that was reported for later:** stop the server, then edit the song's entry in the script. Set `status = 'reviewed'`, and add `release_year = <year>` if the year was wrong. Run `make migrate` (or `make dev-migrate`) and start the server again. Changing the status only in the database doesn't last, because the next ETL run applies the script again.
 
 **Undoing a deletion:** removing the entry only stops the song from being deleted again. It returns the next time the ETL fetches a playlist that contains it.
@@ -165,7 +187,7 @@ Each removal is logged at `INFO` level. A removed copy can be inserted again whe
 
 ## Database schema
 
-The database lives at `data/vinylvault.duckdb`. Migrations are in `src/etl/migrations/` and run automatically at the start of each ETL run (or on `make migrate`).
+The database lives at `data/vinylvault.duckdb`. Migrations are in `src/etl/migrations/` and run automatically when the server starts and at the start of each ETL run (or on `make migrate`).
 
 ### `raw` schema
 
@@ -191,6 +213,8 @@ The database lives at `data/vinylvault.duckdb`. Migrations are in `src/etl/migra
 | `inserted_at` | `TIMESTAMP` | First inserted |
 | `updated_at` | `TIMESTAMP` | Last upserted |
 | `status` | `VARCHAR` | NULL = active; `'in_review'` = reported by player (excluded from games); `'reviewed'` = year corrected or cleared (eligible for games) |
+| `album_image_url` | `VARCHAR` | Largest album cover on Spotify; NULL until the song's playlist is fetched again |
+| `media_title` | `VARCHAR` | Answer shown at an event's reveal: film, series or game (only when the album name doesn't say it), or composer. Set by `reported_songs.sql`, never by the upsert |
 
 #### `raw.artists`
 

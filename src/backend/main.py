@@ -25,6 +25,7 @@ from src.backend.config import get_settings
 from src.backend.models import (
     DeviceResponse,
     EnvironmentResponse,
+    EventSongResponse,
     GameFilterRequest,
     InitPlayersRequest,
     PlayersResponse,
@@ -40,8 +41,10 @@ from src.backend.spotify import (
     get_random_track,
     get_spotify_client,
     pause_track,
+    pick_random_track,
     play_track,
     resume_track,
+    to_track_response,
 )
 from src.etl.db import close_db_client, get_db_client
 from src.etl.models import (
@@ -67,6 +70,8 @@ async def lifespan(app: FastAPI):
     app.state.sp = await run_in_threadpool(get_spotify_client)
 
     db = await run_in_threadpool(get_db_client)
+    # The track query needs every column, even on a DB that was never migrated.
+    await run_in_threadpool(db.run_migrations)
     app.state.etl_status = {
         "status": "idle",
         "playlists_processed": 0,
@@ -150,6 +155,47 @@ def _set_cached_year(state: State, track_uri: str, year: int) -> None:
         for track in tracks:
             if track["id"] == track_uri:
                 track["album"]["release_date"] = f"{year}-01-01"
+
+
+def _draw_event_song(
+    state: State,
+    tracks_by_playlist: dict[str, list[dict]],
+    playlist_id: str,
+    label: str,
+) -> EventSongResponse:
+    """Draw a random unplayed song of an event playlist and mark it as played.
+
+    The catalog filter does not apply to event rounds.
+
+    Args:
+        state: App state, used to read and update the played songs.
+        tracks_by_playlist: Cached tracks of every loaded playlist.
+        playlist_id: Playlist of the event; blank counts as not loaded.
+        label: Name of the event playlist, used in error messages.
+
+    Returns:
+        The song, with its album cover and media title.
+
+    Raises:
+        HTTPException: 404 if the playlist is not loaded or has no unplayed
+            songs.
+    """
+    tracks = tracks_by_playlist.get(playlist_id) if playlist_id else None
+    if tracks is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"{label.capitalize()} playlist not loaded. "
+            "Sync it with the ETL first.",
+        )
+    track = pick_random_track(tracks, state.played_ids)
+    if track is None:
+        raise HTTPException(status_code=404, detail=f"No {label} songs left.")
+    state.played_ids.add(track["id"])
+    return EventSongResponse(
+        **to_track_response(track).model_dump(),
+        image_url=track["album"].get("image_url"),
+        media_title=track.get("media_title"),
+    )
 
 
 # ─── Dependency functions ──────────────────────────────────────────────────
@@ -385,7 +431,11 @@ async def get_song(
         default="", description="Comma-separated playlist IDs to draw from"
     ),  # noqa: E501
 ) -> TrackResponse:
-    """Return a random track, optionally filtered to a subset of playlists."""
+    """Return a random track, optionally filtered to a subset of playlists.
+
+    Songs of the event playlists are kept for event rounds, unless the
+    selection has no other songs.
+    """
     if playlists:
         selected = {p for p in playlists.split(",") if p}
         seen: set[str] = set()
@@ -400,10 +450,51 @@ async def get_song(
     filtered_ids = request.app.state.filtered_track_ids
     if filtered_ids is not None:
         pool = [t for t in pool if t["id"] in filtered_ids]
+    event_ids = {
+        t["id"]
+        for pid in get_settings().event_playlist_ids
+        for t in tracks_by_playlist.get(pid, [])
+    }
+    # Judged on the pool, not on played songs: a used-up pool must still give 404.
+    pool = [t for t in pool if t["id"] not in event_ids] or pool
 
     track = get_random_track(pool, request.app.state.played_ids)
     request.app.state.played_ids.add(track.track_id)
     return track
+
+
+@app.get("/api/soundtrack/song", response_model=EventSongResponse)
+async def get_soundtrack_song(
+    request: Request,
+    tracks_by_playlist: dict[str, list[dict]] = Depends(get_tracks_by_playlist),
+) -> EventSongResponse:
+    """Return a random unplayed song from the soundtrack playlist.
+
+    See ``_draw_event_song``.
+    """
+    return _draw_event_song(
+        request.app.state,
+        tracks_by_playlist,
+        get_settings().soundtrack_playlist_id,
+        "soundtrack",
+    )
+
+
+@app.get("/api/classical/song", response_model=EventSongResponse)
+async def get_classical_song(
+    request: Request,
+    tracks_by_playlist: dict[str, list[dict]] = Depends(get_tracks_by_playlist),
+) -> EventSongResponse:
+    """Return a random unplayed piece from the classical playlist.
+
+    See ``_draw_event_song``.
+    """
+    return _draw_event_song(
+        request.app.state,
+        tracks_by_playlist,
+        get_settings().classical_playlist_id,
+        "classical",
+    )
 
 
 @app.get("/api/devices", response_model=list[DeviceResponse])
@@ -490,6 +581,7 @@ async def run_etl_route(
         status,
         Path(get_settings().songs_to_delete_csv_filepath),
         get_settings().reported_songs_sql_path,
+        get_settings().event_playlist_ids,
     )
     return ETLStatusResponse(
         status="running",
@@ -534,6 +626,7 @@ async def import_playlist(
         status,
         Path(get_settings().songs_to_delete_csv_filepath),
         get_settings().reported_songs_sql_path,
+        get_settings().event_playlist_ids,
     )
     return ETLStatusResponse(
         status="running",

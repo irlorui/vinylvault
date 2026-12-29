@@ -40,7 +40,7 @@ main {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 2.5rem 1rem;
+  padding: 0.75rem 1rem 2.5rem;
   gap: 2.5rem;
   width: 100%;
   max-width: 1400px;
@@ -53,18 +53,21 @@ main {
   justify-content: space-between;
   align-items: center;
   width: 100%;
+  /* Halves main's 2.5rem gap below the header only. */
+  margin-bottom: -1.25rem;
 }
 
 #app-logo {
   font-family: 'Anton', Impact, sans-serif;
-  font-size: 2.8rem;
+  font-size: 2.2rem;
+  line-height: 1.2; /* Anton's default line box is much taller than its caps */
   letter-spacing: 0.04em;
   display: flex;
   align-items: center;
   gap: 0.3rem;
 }
 
-.logo-mark  { width: 36px; height: 36px; }
+.logo-mark  { width: 29px; height: 29px; }
 .logo-vinyl { color: var(--color-pink); }
 .logo-vault { color: var(--color-text); }
 
@@ -80,10 +83,9 @@ main {
   border-radius: 2px;
 }
 
-.spotify-logo-header { width: auto; height: 44px; }
+.spotify-logo-header { width: auto; height: 35px; }
 
 .header-left {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -93,21 +95,25 @@ main {
   background: var(--color-warning);
   color: #111;
   border-radius: var(--radius-pill);
-  padding: 0.35rem 1rem;
-  font-size: 1.1rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   white-space: nowrap;
 }
 
-/* No room beside the logo: hang the badge below it, out of flow, so neither
-   the header height nor the page width changes. */
-@media (max-width: 700px) {
+/* Smaller header on phones so the badge fits beside the logo. The vw values
+   shrink the two logos further on the narrowest screens. */
+@media (max-width: 480px) {
+  #app-logo { font-size: min(1.6rem, 6.75vw); }
+  .logo-mark { width: 22px; height: 22px; }
+  .spotify-logo-header { height: min(26px, 6.9vw); }
+  .header-left { gap: 0.5rem; }
+
   #dev-badge {
-    position: absolute;
-    top: calc(100% + 0.25rem);
-    left: 0;
-    font-size: 0.9rem;
+    padding: 0.2rem 0.4rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
   }
 }
 
@@ -139,7 +145,9 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 #btn-start {
   font-size: 1.5rem;
-  padding: 1.25rem 5rem;
+  line-height: 1.3; /* padding and border match the other start buttons */
+  padding: 1.25rem 0.75rem;
+  border: 1.5px solid var(--color-accent);
   letter-spacing: 0.2em;
   background: var(--color-accent);
   color: #111;
@@ -208,7 +216,9 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 #win-score-select,
-#lightning-select {
+#lightning-select,
+#soundtrack-select,
+#classical-select {
   background: transparent;
   color: #e0e0e0;
   border: none;
@@ -218,9 +228,13 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 #win-score-select:focus,
-#lightning-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
+#lightning-select:focus,
+#soundtrack-select:focus,
+#classical-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
 #win-score-select:hover,
-#lightning-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
+#lightning-select:hover,
+#soundtrack-select:hover,
+#classical-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
 
 .config-hint {
   font-size: 0.8rem;
@@ -285,8 +299,8 @@ button:disabled { opacity: 0.3; cursor: default; }
   text-align: center;
 }
 
-.hero-top    { font-size: clamp(4rem, 11vw, 8.5rem); color: #f5e6d3; }
-.hero-bottom { font-size: clamp(4rem, 11vw, 8.5rem); color: var(--color-pink); }
+.hero-top    { font-size: clamp(3rem, 8vw, 6rem); color: #f5e6d3; }
+.hero-bottom { font-size: clamp(3rem, 8vw, 6rem); color: var(--color-pink); }
 
 .hero-subtitle {
   color: #999;
@@ -732,68 +746,206 @@ button:disabled { opacity: 0.3; cursor: default; }
   border: 1.5px solid var(--color-border-dim);
 }
 
-/* ─── Lightning round ─────────────────────────────────────────────────────── */
+/* ─── Special rounds ──────────────────────────────────────────────────────── */
 
-/* Below the report dialog (z-index 110), which opens on top of a round. */
-#lightning-popup {
+/* The "Special events" components of the Vinyl Vault design system. Its values
+   live on the popup, so nothing here reaches the rest of the game.
+   Below the report dialog (z-index 110), which opens on top of a round. */
+.round-popup {
+  --round-ink: #0a0a0a;
+  --round-cream: #fff1e0;
+  --round-mist: #c9c2b5;
+  --round-lime: #c6f84e;
+  --round-radius: 14px;
+  --round-font: 'Manrope', 'Circular Std', 'Inter', system-ui, -apple-system, sans-serif;
+
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: 100;
-}
-
-#lightning-card {
-  background: #1a1a1a;
-  border: 2px solid var(--color-accent);
-  border-radius: var(--radius-card);
-  padding: clamp(1.25rem, 5vw, 2.5rem) clamp(1rem, 6vw, 3rem);
-  text-align: center;
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  width: calc(100% - 2rem);
-  max-width: 34rem;
-  max-height: calc(100vh - 2rem);
-  max-height: calc(100dvh - 2rem);
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  animation: pop-in 0.25s ease;
+  overflow: hidden auto; /* the backdrop scrolls, so the art is never clipped */
+  padding: 24px;
+  background: rgba(10, 10, 10, 0.92);
+  font-family: var(--round-font);
+  animation: fade-in 0.4s cubic-bezier(.16, 1, .3, 1);
 }
 
-.lightning-step {
+/* --event is the fill, --on-event the type on it. */
+.round-card {
+  --event: #ffd800;
+  --on-event: var(--round-ink);
+
+  width: 100%;
+  max-width: 480px;
+  margin: auto;
+  overflow: hidden;
+  border: 8px solid var(--event); /* keeps the edge visible where ink art meets an ink page */
+  border-radius: 28px;
+  background: var(--event);
+  color: var(--on-event);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.round-card--soundtrack { --event: #ff6b1a; }
+.round-card--classical  { --event: #2d4bff; --on-event: var(--round-cream); }
+
+/* Entrances: a strike, a reel, a curtain. Each plays once, as the popup opens. */
+.round-card--lightning  { animation: event-strike 0.35s cubic-bezier(.34, 1.56, .64, 1); }
+.round-card--soundtrack { animation: event-reel 0.45s cubic-bezier(.16, 1, .3, 1); }
+.round-card--classical  { animation: event-rise 0.7s cubic-bezier(.16, 1, .3, 1); }
+
+@keyframes event-strike {
+  0%   { opacity: 0; transform: translateY(-48px) skewX(-8deg); }
+  60%  { opacity: 1; transform: translateY(6px) skewX(4deg); }
+  100% { transform: none; }
+}
+@keyframes event-reel { from { opacity: 0; transform: translateX(80px); } to { opacity: 1; transform: none; } }
+@keyframes event-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+
+/* Art band */
+.round-art { display: block; width: 100%; height: auto; }
+.round-art .art-base { fill: var(--round-ink); }
+.round-art .art-mark { fill: var(--event); }
+.round-art .art-line { fill: none; stroke: var(--round-cream); stroke-width: 2; opacity: 0.55; }
+.round-art .art-note { fill: var(--round-cream); }
+.round-art .art-stem { fill: none; stroke: var(--round-cream); stroke-width: 3; }
+
+.round-body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.25rem;
+  gap: 24px;
+  padding: 24px;
 }
 
-.lightning-heading {
-  color: var(--color-accent);
-  font-size: 1.25rem;
-  letter-spacing: 0.15em;
-  font-weight: 700;
+.round-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+}
+
+/* Titles: the same family, three voices */
+.round-heading { max-width: 100%; text-wrap: balance; }
+
+.round-card--lightning .round-heading {
+  font-size: 52px;
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  word-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: skewX(-10deg);
+}
+
+.round-card--soundtrack .round-heading {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.12em;
+  margin-right: -0.12em;
   text-transform: uppercase;
 }
 
-.lightning-message { font-size: 1.15rem; line-height: 1.5; }
+.round-card--classical .round-heading {
+  font-size: 44px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+/* One rule per line, without bullets. */
+.round-message {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  list-style: none;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+/* Buttons: the main one is ink on every event, the others are outlined. */
+.round-popup button {
+  font-family: var(--round-font);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  transition: transform 0.15s cubic-bezier(.34, 1.56, .64, 1), opacity 0.15s;
+}
+
+.round-popup button:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.97); }
+
+.round-popup .btn-report-secondary,
+.round-popup .btn-report-danger {
+  padding: 14px 28px;
+  border: 2px solid var(--on-event);
+  color: var(--on-event);
+}
+
+.round-popup .btn-round-primary {
+  padding: 22px 64px;
+  background: var(--round-ink);
+  color: var(--round-cream);
+  font-size: 22px;
+  letter-spacing: 0.2em;
+}
+
+.round-popup .report-actions { align-items: center; gap: 16px; }
+.round-popup .report-actions .btn-round-primary { padding: 22px 40px; }
+.round-popup .btn-round-primary:hover:not(:disabled):not([aria-disabled="true"]) { transform: translate(-2px, -2px); }
+.round-popup .btn-round-primary:active:not(:disabled):not([aria-disabled="true"]) { transform: translate(2px, 2px); }
+
+.round-popup button:disabled,
+.round-popup button[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+/* Still focusable, so its focus ring has to stay visible. */
+.round-popup button[aria-disabled="true"]:focus-visible { opacity: 0.6; }
+
+/* Lime ring held between ink, so it reads on all three fills. */
+.round-popup button:focus-visible,
+.round-popup .lightning-input:focus-visible,
+.round-pick input:focus-visible + span {
+  outline: 3px solid var(--round-lime);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 8px var(--round-ink);
+}
+
+/* Errors sit on an ink panel: red text is unreadable on the fills. */
+.round-popup .error {
+  padding: 12px 16px;
+  border-radius: var(--round-radius);
+  background: var(--round-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.round-popup .config-label {
+  color: var(--on-event);
+  font-size: 14px;
+  font-weight: 800;
+}
 
 #lightning-order {
   padding-left: 1.5em; /* room for the numbers, so long names wrap beside them */
   text-align: left;
-  font-size: 1.4rem;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 800;
   line-height: 1.6;
   max-width: 100%;
 }
+
+/* ─── Lightning round ─────────────────────────────────────────────────────── */
 
 .lightning-list {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
   width: 100%;
 }
 
@@ -801,46 +953,48 @@ button:disabled { opacity: 0.3; cursor: default; }
 #lightning-results li {
   display: grid;
   align-items: center;
-  gap: 0.25rem 0.75rem;
+  gap: 4px 12px;
 }
 
 /* The last column holds either the OK button or the LOCKED tag. */
-.lightning-row { grid-template-columns: minmax(0, 1fr) 6rem 5.5rem; }
+.lightning-row { grid-template-columns: minmax(0, 1fr) 136px 5.5rem; }
 
 .lightning-name {
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 800;
   text-align: left;
 }
 
 .lightning-input {
   width: 100%;
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1.5px solid var(--color-border-dim);
-  border-radius: var(--radius-panel);
-  padding: 0.5rem;
-  font: inherit;
-  font-size: 1.25rem;
+  min-width: 0;
+  height: 56px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--round-radius);
+  background: var(--round-ink);
+  color: var(--round-cream);
+  font-family: var(--round-font);
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
-.lightning-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
-.lightning-input[aria-invalid="true"] { border-color: var(--color-error); }
-.lightning-input:disabled { opacity: 0.4; }
+.lightning-input::placeholder { color: var(--round-mist); opacity: 1; font-weight: 500; }
+.lightning-input:placeholder-shown { font-size: 18px; letter-spacing: 0; }
+.lightning-input[aria-invalid="true"] { border: 3px solid var(--color-error-text); }
+.lightning-input:disabled { opacity: 0.3; }
+/* A locked year is an answer to read, not an unavailable field. */
+.lightning-row--locked .lightning-input { opacity: 1; }
 
-.lightning-row--locked .lightning-input {
-  opacity: 1;
-  border-color: var(--color-accent);
-}
-
-.lightning-ok { padding-inline: 0.5rem; }
+.round-popup .lightning-ok { padding-inline: 8px; }
 
 .lightning-locked,
-.lightning-correct-tag {
-  color: var(--color-accent);
-  font-size: 0.8rem;
-  font-weight: 700;
+.lightning-winner-tag {
+  font-size: 12px;
+  font-weight: 800;
   letter-spacing: 0.1em;
   white-space: nowrap;
 }
@@ -850,32 +1004,127 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 #lightning-results li {
   grid-template-columns: minmax(0, 1fr) auto;
-  border: 2px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  padding: 0.5rem 0.75rem;
+  padding: 10px 16px;
+  border-radius: var(--round-radius);
+  background: var(--round-ink);
+  color: var(--round-cream);
 }
 
-#lightning-results .lightning-result--correct { border-color: var(--color-accent); }
+#lightning-results .lightning-result--winner { background: var(--round-cream); color: var(--round-ink); }
+/* On cobalt a cream row stands out; on the light fills it needs an ink edge. */
+.round-card--lightning #lightning-results .lightning-result--winner { box-shadow: inset 0 0 0 4px var(--round-ink); }
 
-.lightning-guess { font-size: 1.4rem; font-weight: 700; }
-.lightning-correct-tag { grid-column: 1 / -1; text-align: left; }
+.lightning-guess { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.lightning-winner-tag { grid-column: 1 / -1; text-align: left; }
 
-#lightning-track-name { font-size: 1.4rem; font-weight: 700; }
-#lightning-track-artist { font-size: 1rem; color: var(--color-text-dim); }
-#lightning-track-year { font-size: 2.2rem; font-weight: 700; }
+#lightning-track-name { font-size: 22px; font-weight: 800; }
+#lightning-track-artist { font-size: 16px; font-weight: 700; }
+#lightning-track-year { font-size: 40px; font-weight: 900; line-height: 1.1; }
 
-#lightning-winner { font-size: 1.4rem; font-weight: 700; }
+#lightning-winner { font-size: 22px; font-weight: 800; }
 
-.btn-lightning-primary { background: var(--color-accent); color: #111; }
+/* ─── Listening rounds: soundtrack and classical ──────────────────────────── */
 
-#lightning-popup button[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+/* Tighter than the other steps so the result fits a small laptop screen. */
+.round-step[data-soundtrack-step="result"],
+.round-step[data-classical-step="result"],
+.round-step[data-lightning-step="result"] { gap: 16px; }
 
-/* Narrow phones: give the player names more of each guess row. */
-@media (max-width: 420px) {
-  .lightning-row {
-    grid-template-columns: minmax(0, 1fr) 4.5rem 4.25rem;
-    column-gap: 0.5rem;
+.round-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.round-cover { width: min(100%, 16rem, 26vh); }
+
+.round-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--round-radius);
+}
+
+.round-caption { font-size: 26px; font-weight: 900; line-height: 1.2; }
+.round-track-name { font-size: 18px; font-weight: 800; }
+.round-track-artist { font-size: 16px; font-weight: 700; }
+.round-track-year { font-size: 22px; font-weight: 900; }
+
+/* Piece and performer names run long, so the classical cover is smaller. */
+#classical-cover { width: min(100%, 12rem, 22vh); }
+
+#classical-player { font-size: 32px; font-weight: 900; line-height: 1.2; }
+#classical-question { font-size: 18px; font-weight: 800; }
+
+/* Focused by script only, to announce the answer. */
+#classical-result-heading:focus { outline: none; }
+
+/* "Who got it?" pills */
+.round-field { width: 100%; min-width: 0; border: 0; text-align: left; }
+.round-field legend { margin-bottom: 8px; font-size: 14px; font-weight: 800; }
+.round-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.round-pick { position: relative; max-width: 100%; cursor: pointer; }
+
+/* The native radio covers its pill, unseen, so clicks and keys stay native. */
+.round-pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.round-pick span {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 4px 20px;
+  border-radius: 999px;
+  background: var(--round-ink);
+  color: var(--round-cream);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.round-pick input:checked + span { background: var(--round-cream); color: var(--round-ink); }
+.round-pick input:checked + span::before { content: '\2713' / ''; margin-right: 8px; }
+.round-card--soundtrack .round-pick input:checked + span { box-shadow: inset 0 0 0 4px var(--round-ink); }
+.round-card--soundtrack .round-pick input:checked:focus-visible + span {
+  box-shadow: inset 0 0 0 4px var(--round-ink), 0 0 0 8px var(--round-ink);
+}
+.round-pick input:disabled { cursor: default; }
+.round-pick input:disabled + span { opacity: 0.3; }
+
+/* On short screens the result step drops the art and closes up, so the cover
+   and the buttons fit. */
+@media (max-height: 950px) {
+  .round-card:has(.round-step:not(.hidden):is([data-lightning-step="result"], [data-soundtrack-step="result"], [data-classical-step="result"])) {
+    .round-art { display: none; }
+    .round-body { padding-block: 16px; }
+    .round-step { gap: 12px; }
+    .round-cover { width: min(100%, 16rem, 22vh); }
+    #classical-cover { width: min(100%, 12rem, 18vh); }
+    .round-pick span { min-height: 44px; }
+    .report-actions { gap: 12px; }
+    .report-actions button { padding: 12px 20px; }
+    .report-actions .btn-round-primary { font-size: 18px; }
   }
+}
+
+@media (max-width: 480px) {
+  .round-body { padding: 24px 16px; }
+  .round-card--lightning .round-heading { font-size: 44px; }
+  .round-card--soundtrack .round-heading { font-size: 26px; }
+  .round-card--classical .round-heading { font-size: 36px; }
+
+  /* Narrow phones: give the player names more of each guess row. */
+  .lightning-row { grid-template-columns: minmax(0, 1fr) 5.5rem 4.5rem; column-gap: 8px; }
+  .lightning-name { font-size: 16px; }
 }
 
 /* ─── Timeline ────────────────────────────────────────────────────────────── */
@@ -896,32 +1145,37 @@ button:disabled { opacity: 0.3; cursor: default; }
   gap: 1rem;
 }
 
-.tl-row-break {
-  width: 100%;
-  flex-basis: 100%;
-  height: 0;
+#timeline.timeline--two-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2rem;
+  min-height: 440px;
 }
 
-#timeline.timeline--two-row {
+.tl-row {
+  display: flex;
   flex-wrap: wrap;
-  overflow-x: hidden;
-  min-height: 440px;
-  align-content: flex-start;
-  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+}
+
+.tl-spacer {
+  width: 7px;
+  flex-shrink: 0;
 }
 
 /* Timeline cards */
 .timeline-card {
   flex-shrink: 0;
   width: 175px;
-  min-height: 240px;
+  height: 240px;
   border-radius: 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: 0.75rem;
+  padding: 0.75rem 0.25rem;
   text-align: center;
 }
 
@@ -980,26 +1234,37 @@ button:disabled { opacity: 0.3; cursor: default; }
   opacity: 0.65;
 }
 
+/* Card text is cut with an ellipsis so that every card keeps the same size. */
+.tc-name,
+.tc-artist,
+.tc-album {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  /* Room for the ellipsis and italic overhang, which would otherwise be clipped. */
+  padding-inline: 0.6rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
 .tc-name {
   font-size: 1.1rem;
   font-weight: 700;
-  line-height: 1.2;
-  word-break: break-word;
+  -webkit-line-clamp: 4;
 }
 
 .tc-artist {
   font-size: 1rem;
   opacity: 0.75;
+  -webkit-line-clamp: 2;
 }
 
 .tc-album {
   font-size: 0.9rem;
   opacity: 0.6;
   font-style: italic;
-  display: -webkit-box;
   -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .tc-mystery {
@@ -1056,7 +1321,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 }
 
 #current-card {
-  width: 180px;
+  width: 175px;
   height: 240px;
   background: var(--color-card-bg);
   border: 2px solid var(--color-card-border);
@@ -1224,10 +1489,11 @@ button:disabled { opacity: 0.3; cursor: default; }
   gap: 1.5rem;
 }
 
-/* CONFIG sits outside .start-secondary (the config panel opens between them),
-   so both take the same width. Capped against the viewport, not the parent:
-   #start-screen is sized by its content. */
+/* CONFIG and START sit outside .start-secondary (the config panel opens above
+   it, START follows it), so all three take the same width. Capped against the
+   viewport, not the parent: #start-screen is sized by its content. */
 #btn-config,
+#btn-start,
 .start-secondary {
   width: min(var(--start-btn-width), 100vw - 2rem);
 }

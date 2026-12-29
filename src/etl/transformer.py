@@ -3,6 +3,8 @@
 import re
 from datetime import datetime, timezone
 
+import pandas as pd
+
 # Matches album names that are clearly compilations or recopilatory releases.
 # Intentionally conservative: excludes "edition", "remaster", "deluxe", etc.
 # which can be primary releases.
@@ -18,14 +20,63 @@ def _is_compilation_album(album_name: str) -> bool:
     return bool(_COMPILATION_PATTERN.search(album_name))
 
 
-def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
+_YEAR = r"(?:19|20)\d\d"
+# One release label: it says which pressing or edit this is, not which song.
+_LABEL = (
+    r"(?:(?:digital(?:ly)?\s+)?(?:versi[oó]n\s+)?"
+    r"(?:re-?master(?:ed|izad[oa]|izaci[oó]n)?)(?:\s+(?:version|versi[oó]n))?"
+    r"|radio\s+(?:edit|version|mix)|single\s+version|album\s+version"
+    r"|(?:mono|stereo)(?:\s*/\s*(?:mono|stereo))?(?:\s+version)?)"
+)
+_DATED_LABEL = rf"(?:{_YEAR}\s+)?{_LABEL}(?:\s+{_YEAR})?"
+_RELEASE_LABELS_RE = re.compile(
+    rf"(?i){_DATED_LABEL}(?:(?:\s*[/,;+&|–—-]\s*|\s+){_DATED_LABEL})*"
+)
+_SUFFIX_RES = (
+    re.compile(r"^(?P<title>.*\S)\s*[\(\[](?P<label>[^()\[\]]*)[\)\]]\s*$"),
+    re.compile(r"^(?P<title>.*\S)\s+[-–—]\s+(?P<label>.+)$"),
+)
+
+
+def clean_title(name: str) -> str:
+    """Remove trailing release labels such as "- 2011 Remaster" or "(Mono)".
+
+    Anything that names a different recording (live, remix, featured artists,
+    subtitles) is kept, and the result is never empty.
+    """
+    title = name.strip()
+    while True:
+        for pattern in _SUFFIX_RES:
+            match = pattern.match(title)
+            if match and _RELEASE_LABELS_RE.fullmatch(match["label"].strip()):
+                title = match["title"]
+                break
+        else:
+            return title or name
+
+
+def _largest_image_url(images: list[dict] | None) -> str | None:
+    """Return the URL of the widest album image, or None if there is none."""
+    if not images:
+        return None
+    return max(images, key=lambda image: image.get("width") or 0).get("url")
+
+
+def transform_tracks(
+    raw_tracks: list[dict], event_playlist_by_track: dict[str, str] | None = None
+) -> list[dict]:
     """Convert raw Spotify track dicts to DB row dicts for raw.tracks.
 
     Skips tracks from compilation/recopilatory albums to avoid incorrect year
     assignments (compilations report the compilation's year, not the original).
     Deduplicates by track_id and by (name, artist_ids), keeping the earliest
     release year when the same song appears under multiple track IDs.
+
+    Tracks in ``event_playlist_by_track`` (track id to event playlist URI) skip
+    the compilation filter (their years are corrected by hand) and are only
+    merged with tracks of the same event playlist.
     """
+    event_playlists = event_playlist_by_track or {}
     seen_uri: set[str] = set()
     seen_song: dict[tuple, int] = {}  # (name_lower, frozenset_artist_ids) → rows index
     rows: list[dict] = []
@@ -38,12 +89,13 @@ def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
 
         album = track.get("album") or {}
         album_name = album.get("name", "")
-        if _is_compilation_album(album_name):
+        event_playlist = event_playlists.get(track_id)  # None for normal tracks
+        if event_playlist is None and _is_compilation_album(album_name):
             continue
 
         release_year = _parse_year(album.get("release_date", ""))
         artist_ids = frozenset(a.get("id", "") for a in (track.get("artists") or []))
-        song_key = (track.get("name", "").lower(), artist_ids)
+        song_key = (track.get("name", "").lower(), artist_ids, event_playlist)
 
         row = {
             "track_uri": track_id,
@@ -51,6 +103,7 @@ def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
             "release_year": release_year,
             "album_name": album_name,
             "album_id": album.get("id", ""),
+            "album_image_url": _largest_image_url(album.get("images")),
             "inserted_at": now,
             "updated_at": now,
         }
@@ -70,7 +123,8 @@ def transform_tracks(raw_tracks: list[dict]) -> list[dict]:
 def db_row_to_game_track(row: dict) -> dict:
     """Convert a raw.tracks row (with joined artists list) to game track format.
 
-    The game expects: {id, name, artists: [{name}], album: {release_date}}.
+    The game expects: {id, name, artists: [{name}],
+    album: {release_date, name, image_url}, media_title}.
     The `artists` field may be a Python list (from DuckDB list() aggregate)
     or a JSON string from older callers.
     """
@@ -98,8 +152,15 @@ def db_row_to_game_track(row: dict) -> dict:
         "album": {
             "release_date": f"{release_year}-01-01" if release_year else "",
             "name": row.get("album_name", ""),
+            "image_url": _none_if_missing(row.get("album_image_url")),
         },
+        "media_title": _none_if_missing(row.get("media_title")),
     }
+
+
+def _none_if_missing(value: str | None) -> str | None:
+    """Turn the NaN that pandas uses for SQL NULL into None."""
+    return None if pd.isna(value) else value
 
 
 def _parse_year(release_date: str) -> int | None:

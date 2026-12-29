@@ -5,6 +5,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [1.5.0] — 2026-12-30
+
+### Added
+- With 2 or more players, one event takes place after every full round, picked at random from lightning rounds, soundtrack rounds and classical music rounds. Each can be turned off in CONFIG
+- Soundtrack rounds — players name the film, series or game a song is from. One try each; the first correct answer wins the point and the card, and the album cover reveals the answer
+- Classical music rounds — one randomly picked player names the composer of a classical piece to win the point and the card
+- `GET /api/soundtrack/song` and `GET /api/classical/song` — random song from the playlists set with `SOUNDTRACK_PLAYLIST_ID` and `CLASSICAL_PLAYLIST_ID`
+- The ETL stores the URL of each song's album cover
+- `/update-playlist` skill for Claude Code and `src.cli.update_playlist` command — sync one playlist, compare its years with MusicBrainz and web sources, and save the approved corrections in `reported_songs.sql`
+- `--force` option in the ETL command, to sync a playlist even if no songs were added since the last run
+
+### Changed
+- Lightning, soundtrack and classical music rounds each have their own colour, artwork, title style and entrance animation
+- Songs from the soundtrack and classical playlists no longer appear in normal turns or lightning rounds, unless the catalog filter leaves only event songs
+- Songs from those playlists are kept by the ETL even if their album looks like a compilation, and are not merged with copies from other playlists
+- Songs can be reported with a year from 1600 (was 1900) through the API, and in the game for classical pieces
+- Database migrations also run when the server starts
+- Lightning rounds are won by the closest guess that is not after the real year, instead of only by an exact guess; nobody scores if every guess is later
+- Lightning rounds no longer start by chance after a turn (was 15%) and are no longer limited to the points to win
+- Timelines with more than 5 cards line up the second row under the first one, starting from the left, instead of centering it
+- The top bar with the logo and the Spotify logo is smaller and sits at the top of the page, leaving more room for the cards
+- The START button is the same size as the other buttons on the start screen
+- The "Create your timeline" headline on the start screen is smaller
+
+### Fixed
+- All cards are now the same size; long titles, artists and albums are cut with "…"
+
 ## [1.4.0] — 2026-12-25
 
 ### Added

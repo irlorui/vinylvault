@@ -126,7 +126,12 @@ class DuckDBClient:
                         f"ON CONFLICT ({primary_key}) DO NOTHING"
                     )
                 for _, row in df.iterrows():
-                    values = [row[col] for col in columns]
+                    # pandas holds a missing string as NaN, which DuckDB would
+                    # store as the text 'nan'.
+                    values = [
+                        None if pd.api.types.is_scalar(v) and pd.isna(v) else v
+                        for v in (row[col] for col in columns)
+                    ]
                     self.connection.execute(upsert_query, values)
 
                 logger.info(
