@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [1.5.0] — 2026-12-30
 
 ### Added
 - With 2 or more players, one event takes place after every full round, picked at random from lightning rounds, soundtrack rounds and classical music rounds. Each can be turned off in CONFIG
@@ -31,8 +31,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - All cards are now the same size; long titles, artists and albums are cut with "…"
-
----
 
 ## [1.4.0] — 2026-12-25
 
