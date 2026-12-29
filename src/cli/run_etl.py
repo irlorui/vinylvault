@@ -37,6 +37,11 @@ def main() -> None:
         "without fetching any playlists",
     )
     parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Sync even playlists with no new tracks (picks up removed songs)",
+    )
+    parser.add_argument(
         "--csv",
         metavar="PATH",
         type=Path,
@@ -105,6 +110,7 @@ def main() -> None:
         songs_to_delete_csv=Path(get_settings().songs_to_delete_csv_filepath),
         reported_songs_sql=get_settings().reported_songs_sql_path,
         event_playlist_uris=get_settings().event_playlist_ids,
+        force=args.force,
     )
 
     if status["status"] == "error":

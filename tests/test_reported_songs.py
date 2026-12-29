@@ -10,7 +10,13 @@ from src.backend.config import Settings
 from src.etl import reported_songs
 from src.etl.db import DuckDBClient
 from src.etl.pipeline import run_etl
-from src.etl.reported_songs import apply_reported_songs, record_report
+from src.etl.reported_songs import (
+    Correction,
+    apply_reported_songs,
+    read_script,
+    record_corrections,
+    record_report,
+)
 
 TRACK = "7CHi4DtfK4heMlQaudCuHK"
 OTHER = "4uLU6hMCjMI75M1A2tKUQC"
@@ -305,3 +311,78 @@ def test_run_etl_reports_script_failure(db, script):
         status = _run(db, script, [])
     assert status["status"] == "error"
     assert "missing" in status["error"]
+
+
+def test_record_corrections_writes_blocks_and_is_idempotent(db, script):
+    """Years become entries, texts escaped statements above them."""
+    corrections = [
+        Correction(TRACK, "a — b", 1969, "O'Hara\n-- song: x", "Film's"),
+        Correction(OTHER, "c — d", media_title="Bach", media_block="composers"),
+    ]
+    assert record_corrections(script, corrections) is True
+    before = script.read_bytes()
+    assert _row(db) == (1994, None)  # only the script is edited
+    assert record_corrections(script, corrections) is False
+    assert script.read_bytes() == before
+
+    apply_reported_songs(db, script)
+    assert db.connection.execute(
+        "SELECT name, media_title, release_year FROM raw.tracks ORDER BY id"
+    ).fetchall() == [
+        ("O'Hara -- song: x", "Film's", 1969),
+        ("Suspicious Minds", "Bach", 1994),
+    ]
+    text = script.read_text("utf-8")
+    assert text.index("-- composers:") < text.index(f"-- song: {TRACK} |")
+    assert read_script(script)[TRACK].name == "O'Hara -- song: x"
+
+
+def test_record_corrections_replaces_in_place_and_keeps_old_date(db, script):
+    """Hand-written blocks are extended; only the changed line changes."""
+    hand = (
+        "-- titles: films\n"
+        f"UPDATE raw.tracks SET media_title = 'Old' WHERE track_uri = '{TRACK}';\n\n"
+        f"-- song: {TRACK} | correct | 2020-01-01 | x\n"
+        "UPDATE raw.tracks SET release_year = 1969, status = 'reviewed' "
+        f"WHERE track_uri = '{TRACK}';\n"
+    )
+    script.write_text(hand, "utf-8")
+    record_corrections(
+        script,
+        [
+            Correction(TRACK, "new label", 1969, media_title="New"),
+            Correction(OTHER, "y", media_title="Other film"),
+        ],
+    )
+    text = script.read_text("utf-8")
+    assert text == hand.replace("'Old'", "'New'").replace(
+        f"'{TRACK}';\n\n",
+        f"'{TRACK}';\nUPDATE raw.tracks SET media_title = 'Other film' "
+        f"WHERE track_uri = '{OTHER}';\n\n",
+        1,
+    )
+
+
+def test_record_corrections_refuses_deleted_songs(db, script):
+    """A delete entry is never silently replaced."""
+    record_report(db, script, TRACK, "delete")
+    before = script.read_bytes()
+    with pytest.raises(ValueError, match="delete"):
+        record_corrections(
+            script, [Correction(OTHER, "a", 1990), Correction(TRACK, "b", 1969)]
+        )
+    assert script.read_bytes() == before
+
+
+@pytest.mark.parametrize("action", ["correct", "review", "delete"])
+def test_game_report_keeps_title_statements(db, script, action):
+    """A later report from the game leaves names and event answers alone."""
+    record_corrections(
+        script, [Correction(TRACK, "a", 1969, "Clean", media_title="Film")]
+    )
+    record_report(db, script, TRACK, action, 1970 if action == "correct" else None)
+    text = script.read_text("utf-8")
+    assert f"SET name = 'Clean' WHERE track_uri = '{TRACK}';" in text
+    assert f"SET media_title = 'Film' WHERE track_uri = '{TRACK}';" in text
+    assert text.count(f"-- song: {TRACK} |") == 1
+    apply_reported_songs(db, script)

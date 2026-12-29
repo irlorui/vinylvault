@@ -20,6 +20,41 @@ def _is_compilation_album(album_name: str) -> bool:
     return bool(_COMPILATION_PATTERN.search(album_name))
 
 
+_YEAR = r"(?:19|20)\d\d"
+# One release label: it says which pressing or edit this is, not which song.
+_LABEL = (
+    r"(?:(?:digital(?:ly)?\s+)?(?:versi[oó]n\s+)?"
+    r"(?:re-?master(?:ed|izad[oa]|izaci[oó]n)?)(?:\s+(?:version|versi[oó]n))?"
+    r"|radio\s+(?:edit|version|mix)|single\s+version|album\s+version"
+    r"|(?:mono|stereo)(?:\s*/\s*(?:mono|stereo))?(?:\s+version)?)"
+)
+_DATED_LABEL = rf"(?:{_YEAR}\s+)?{_LABEL}(?:\s+{_YEAR})?"
+_RELEASE_LABELS_RE = re.compile(
+    rf"(?i){_DATED_LABEL}(?:(?:\s*[/,;+&|–—-]\s*|\s+){_DATED_LABEL})*"
+)
+_SUFFIX_RES = (
+    re.compile(r"^(?P<title>.*\S)\s*[\(\[](?P<label>[^()\[\]]*)[\)\]]\s*$"),
+    re.compile(r"^(?P<title>.*\S)\s+[-–—]\s+(?P<label>.+)$"),
+)
+
+
+def clean_title(name: str) -> str:
+    """Remove trailing release labels such as "- 2011 Remaster" or "(Mono)".
+
+    Anything that names a different recording (live, remix, featured artists,
+    subtitles) is kept, and the result is never empty.
+    """
+    title = name.strip()
+    while True:
+        for pattern in _SUFFIX_RES:
+            match = pattern.match(title)
+            if match and _RELEASE_LABELS_RE.fullmatch(match["label"].strip()):
+                title = match["title"]
+                break
+        else:
+            return title or name
+
+
 def _largest_image_url(images: list[dict] | None) -> str | None:
     """Return the URL of the widest album image, or None if there is none."""
     if not images:

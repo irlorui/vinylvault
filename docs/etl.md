@@ -39,11 +39,27 @@ When no arguments are given, the CLI reads from `data/playlists.csv` (see [CSV f
 | Flag | Description |
 |------|-------------|
 | `--migrate` | Apply DB migrations and `reported_songs.sql` only; skip all playlist processing |
+| `--force` | Sync even if no songs were added since the last run, for example after removing songs from a playlist |
 | `--csv PATH` | Use a different CSV file (default: `data/playlists.csv`) |
 
 ### Via HTTP API
 
 `POST /api/etl/run` triggers the pipeline as a background task and returns `202 Accepted` immediately. Poll `GET /api/etl/status` to track progress. See [API Reference](api.md#post-apietlrun) for the full contract.
+
+### Updating and correcting one playlist
+
+In Claude Code, `/update-playlist <playlist>` syncs a playlist and corrects its years, song titles and event answers. You approve all changes in one table before anything is written. It uses these commands, which also work on their own. Stop the server first, because it locks the database:
+
+```bash
+uv run python -m src.cli.update_playlist check <playlist> --limit 50
+uv run python -m src.cli.update_playlist apply data/updates/<playlist_id>.json
+```
+
+- **`check`** compares the live playlist with the database and looks up every song that isn't `reviewed` on MusicBrainz, by ISRC and by title and artist. A year is *sure* only if both agree. The result goes to a JSON file; the database isn't changed. Run it again to resume.
+- **`apply`** makes a backup, writes the entries marked `"decision": "accept"` to `reported_songs.sql`, syncs the playlist and verifies the result. If anything fails, it restores the backup.
+- **`measure`** compares the lookups with years you've already corrected, to see how reliable they are.
+- Use `--db dev` for the dev database. `--copy-from data/exe` also copies the playlist's earlier corrections.
+- `MUSICBRAINZ_CONTACT` in `.config/.env` is optional: MusicBrainz asks apps for a contact address. Nothing is sent if it's blank.
 
 ---
 

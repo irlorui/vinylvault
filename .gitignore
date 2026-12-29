@@ -14,3 +14,4 @@ data/*.csv
 data/**/*.sql
 data/*/*.sql
 data/*.csv
+data/updates/

@@ -47,7 +47,7 @@ def fetch_all_tracks_enriched(sp: spotipy.Spotify, playlist_id: str) -> list[dic
     tracks = []
     result = sp.playlist_tracks(
         playlist_id,
-        fields="items(added_at,track(id,name,uri,artists(id,name),album(id,name,release_date,images))),next",
+        fields="items(added_at,track(id,name,uri,external_ids(isrc),artists(id,name),album(id,name,release_date,images))),next",
         limit=100,
     )
     while result:

@@ -13,6 +13,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Distinguished gentlemen — one randomly picked player names the composer of a classical piece to win the point and the card
 - `GET /api/soundtrack/song` and `GET /api/classical/song` — random song from the playlists set with `SOUNDTRACK_PLAYLIST_ID` and `CLASSICAL_PLAYLIST_ID`
 - The ETL stores the URL of each song's album cover
+- `/update-playlist` skill for Claude Code and `src.cli.update_playlist` command — sync one playlist, compare its years with MusicBrainz and web sources, and save the approved corrections in `reported_songs.sql`
+- `--force` option in the ETL command, to sync a playlist even if no songs were added since the last run
 
 ### Changed
 - Songs from the soundtrack and classical playlists no longer appear in normal turns or lightning rounds, unless the catalog filter leaves only event songs

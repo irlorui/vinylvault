@@ -67,6 +67,8 @@ src/
     routes.py     # APIRouter prefix=/api/analytics: GET /songs, GET /stats, GET /playlists
     models.py     # TrackItem, StatsResponse, YearBucket, GenreBucket, DBPlaylistInfo
   cli/
+    update_playlist.py # check / apply / measure: compare one playlist with MusicBrainz, then write the
+                  # approved corrections to reported_songs.sql and sync; used by /update-playlist
     run_etl.py    # CLI entry point (uv run python -m src.cli.run_etl); reads data/playlists.csv
                   # by default; --migrate flag runs DB migrations only; used by make etl / make migrate
   utils/
@@ -224,5 +226,7 @@ Always delegate to the relevant agent rather than implementing these changes inl
 ## Commits
 
 Use the `/commit` skill to automate this: it runs `make pre-commit`, analyzes staged changes, and creates a properly formatted conventional commit.
+
+Use the `/update-playlist <playlist>` skill to sync a playlist and correct its years, titles and event answers. Never edit `reported_songs.sql` by hand.
 
 Use the `/document-api` skill to regenerate `docs/api.md` and sync the README API table whenever routes or models change.

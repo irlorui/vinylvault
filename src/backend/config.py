@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     soundtrack_playlist_id: str = Field(default="3rD5wcBP4rge7A7jw8wi7f")
     classical_playlist_id: str = Field(default="0TkwxFt53lL4SqyNEjnslX")
     cache_path: str = ".config/.cache"
+    # Optional address sent to MusicBrainz in the User-Agent
+    musicbrainz_contact: str = ""
     duckdb_filepath: str = Field(default="data/exe/vinylvault.duckdb")
     playlist_csv_filepath: str = Field(default="data/exe/playlists.csv")
     songs_to_delete_csv_filepath: str = Field(default="data/songs_to_delete.csv")

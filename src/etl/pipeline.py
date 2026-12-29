@@ -87,6 +87,7 @@ def run_etl(
     songs_to_delete_csv: Path | None = None,
     reported_songs_sql: Path | None = None,
     event_playlist_uris: list[str] | None = None,
+    force: bool = False,
 ) -> None:
     """Run the full ETL pipeline for a list of playlist URIs.
 
@@ -101,6 +102,9 @@ def run_etl(
     Tracks of the `event_playlist_uris` playlists are kept even if their album
     looks like a compilation, and are only merged with copies from the same
     event playlist. A track in two of them belongs to the first one listed.
+
+    A playlist with no tracks added since its last run is skipped unless
+    ``force`` is set (needed to pick up removed songs).
     """
     db.run_migrations()
 
@@ -125,16 +129,18 @@ def run_etl(
         for playlist_uri in playlist_ids:
             # --- skip check ---
             try:
-                row = db.connection.execute(
-                    """
-                    SELECT last_track_added_at
-                    FROM metadata.etl_log
-                    WHERE playlist_id = ? AND status = 'done'
-                    ORDER BY finished_at DESC
-                    LIMIT 1
-                    """,
-                    [playlist_uri],
-                ).fetchone()
+                row = None
+                if not force:
+                    row = db.connection.execute(
+                        """
+                        SELECT last_track_added_at
+                        FROM metadata.etl_log
+                        WHERE playlist_id = ? AND status = 'done'
+                        ORDER BY finished_at DESC
+                        LIMIT 1
+                        """,
+                        [playlist_uri],
+                    ).fetchone()
                 if row is not None:
                     watermark = row[0].replace(tzinfo=timezone.utc)
                     max_added_at = _fetch_max_added_at(sp, playlist_uri)
