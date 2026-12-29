@@ -168,9 +168,9 @@ Reporting (REPORT SONG, after a right or wrong card) opens a three-step dialog (
 
 **Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): see **Events** for when they start. State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The highest guess that is not after the real year wins (`lightningWinnerPosition()`); if every guess is later, nobody scores. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
 
-**Soundtrack rounds** (`game.soundtrackEnabled`): state in `game.soundtrack` (`LISTEN_STEP`: intro → listen → result). Players answer out loud; the winner or Nobody is picked in a dropdown after the cover is revealed. `closeRound()` is shared with lightning (score, card by year, win check, next song). If no soundtrack song can be fetched, a normal turn is played.
+**Soundtrack rounds** (`game.soundtrackEnabled`): state in `game.soundtrack` (`LISTEN_STEP`: intro → listen → result). Players answer out loud; the winner or Nobody is picked with radio pills after the cover is revealed. `closeRound()` is shared with lightning (score, card by year, win check, next song). If no soundtrack song can be fetched, a normal turn is played.
 
-**Distinguished gentlemen** (`game.classicalEnabled`): state in `game.classical`, same steps as soundtrack rounds. One player, drawn from a shuffled bag so nobody repeats until all have been picked, names the composer; GOT IT / MISSED closes the round.
+**Classical music rounds** (`game.classicalEnabled`): state in `game.classical`, same steps as soundtrack rounds. One player, drawn from a shuffled bag so nobody repeats until all have been picked, names the composer; GOT IT / MISSED closes the round.
 
 **Event playlists** (`Settings.soundtrack_playlist_id` / `classical_playlist_id`, env `SOUNDTRACK_PLAYLIST_ID` / `CLASSICAL_PLAYLIST_ID`; both in `Settings.event_playlist_ids`): event songs are identified by their playlist, not by genre. `GET /api/song` leaves them out unless that empties the pool. `release_year` is the launch year of the original film/series/game, or the year a piece was composed or premiered, set in `reported_songs.sql`; `media_title` (same script, blocks above the first `-- song:` entry) is the answer shown at the reveal: film/series/game if the album name isn't clear, or the composer. The ETL exempts these songs from the compilation filter and only merges them with copies from the same playlist.
 
@@ -202,7 +202,7 @@ PLAYLIST_ID=
 DUCKDB_FILEPATH=data/vinylvault.duckdb   # optional, overrides default path
 PLAYLIST_CSV_FILEPATH=data/playlists.csv  # optional, overrides default path
 SOUNDTRACK_PLAYLIST_ID=                   # optional, playlist used for soundtrack rounds
-CLASSICAL_PLAYLIST_ID=                    # optional, playlist used for Distinguished gentlemen
+CLASSICAL_PLAYLIST_ID=                    # optional, playlist used for classical music rounds
 ```
 
 ## Agent routing

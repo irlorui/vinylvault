@@ -209,7 +209,7 @@ All endpoints return JSON unless the response is `204 No Content`. Error bodies 
 
 ### GET /api/classical/song
 
-**Description:** Return a random piece from the classical playlist (`CLASSICAL_PLAYLIST_ID`) for a Distinguished gentlemen event, excluding tracks already served in the current game. The served track ID is recorded in the same list as `GET /api/song`. The game filter does not apply.
+**Description:** Return a random piece from the classical playlist (`CLASSICAL_PLAYLIST_ID`) for a classical music round, excluding tracks already served in the current game. The served track ID is recorded in the same list as `GET /api/song`. The game filter does not apply.
 
 **Response:** `200` — `EventSongResponse`
 

@@ -6,7 +6,7 @@
   <title>VinylVault</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@500;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -67,7 +67,7 @@
           <span id="soundtrack-hint" class="config-hint">Needs 2 or more players</span>
         </div>
         <div class="config-row">
-          <label class="config-label" for="classical-select">DISTINGUISHED GENTLEMEN</label>
+          <label class="config-label" for="classical-select">CLASSICAL MUSIC ROUNDS</label>
           <select id="classical-select" aria-describedby="classical-hint">
             <option value="on" selected>On</option>
             <option value="off">Off</option>
@@ -147,112 +147,162 @@
       </div>
 
       <div id="lightning-popup" class="round-popup hidden" role="dialog" aria-modal="true" aria-labelledby="lightning-intro-heading">
-        <div id="lightning-card" class="round-card">
-          <section class="round-step" data-lightning-step="intro">
-            <h2 id="lightning-intro-heading" class="round-heading"><span aria-hidden="true">⚡</span> Lightning round!</h2>
-            <p id="lightning-rules" class="round-message">Everyone guesses the release year of the same song. The closest guess wins the point, but guesses after the real year don't count. No two players can pick the same year.</p>
-            <p class="config-label">GUESSING ORDER</p>
-            <ol id="lightning-order"></ol>
-            <button id="btn-lightning-start" class="btn-round-primary" type="button" aria-describedby="lightning-rules lightning-order">START</button>
-          </section>
+        <div id="lightning-card" class="round-card round-card--lightning">
+          <svg class="round-art" viewBox="0 0 480 128" aria-hidden="true" focusable="false">
+            <path class="art-base" d="M0 0 H480 V96 L420 128 L372 92 L300 126 L252 92 L180 126 L132 92 L60 128 L0 96 Z"/>
+            <path class="art-mark" d="M34 0 L0 58 L24 58 L14 104 L58 40 L32 40 L46 0 Z" transform="translate(208 4)"/>
+            <path class="art-mark" d="M34 0 L0 58 L24 58 L14 104 L58 40 L32 40 L46 0 Z" transform="translate(96 16) scale(.6)"/>
+            <path class="art-mark" d="M34 0 L0 58 L24 58 L14 104 L58 40 L32 40 L46 0 Z" transform="translate(348 16) scale(.6)"/>
+          </svg>
+          <div class="round-body">
+            <section class="round-step" data-lightning-step="intro">
+              <h2 id="lightning-intro-heading" class="round-heading">Lightning round</h2>
+              <ul id="lightning-rules" class="round-message" role="list">
+                <li>Everyone guesses the release year of a song.</li>
+                <li>Closest guess without going over wins the point.</li>
+                <li>Two players CANNOT pick the same year.</li>
+              </ul>
+              <p class="config-label">GUESSING ORDER</p>
+              <ol id="lightning-order"></ol>
+              <button id="btn-lightning-start" class="btn-round-primary" type="button" aria-describedby="lightning-rules lightning-order">START</button>
+            </section>
 
-          <section class="round-step hidden" data-lightning-step="guess">
-            <h2 id="lightning-guess-heading" class="round-heading">Guess the year</h2>
-            <button id="btn-lightning-play" class="btn-report-secondary" type="button">PLAY</button>
-            <ol id="lightning-rows" class="lightning-list"></ol>
-            <p id="lightning-input-error" class="error hidden" role="alert"></p>
-            <button id="btn-lightning-submit" class="btn-round-primary" type="button" disabled>SUBMIT</button>
-          </section>
+            <section class="round-step hidden" data-lightning-step="guess">
+              <h2 id="lightning-guess-heading" class="round-heading">Guess the year</h2>
+              <button id="btn-lightning-play" class="btn-report-secondary" type="button">PLAY</button>
+              <ol id="lightning-rows" class="lightning-list"></ol>
+              <p id="lightning-input-error" class="error hidden" role="alert"></p>
+              <button id="btn-lightning-submit" class="btn-round-primary" type="button" disabled>SUBMIT</button>
+            </section>
 
-          <section class="round-step hidden" data-lightning-step="result">
-            <h2 id="lightning-result-heading" class="round-heading">The answer</h2>
-            <div id="lightning-result-track" class="report-track">
-              <p id="lightning-track-name"></p>
-              <p id="lightning-track-artist"></p>
-              <p id="lightning-track-year"></p>
-            </div>
-            <ul id="lightning-results" class="lightning-list"></ul>
-            <p id="lightning-winner"></p>
-            <div class="report-actions">
-              <button id="btn-lightning-report" class="btn-report-danger" type="button">REPORT SONG</button>
-              <button id="btn-lightning-continue" class="btn-round-primary" type="button" aria-describedby="lightning-winner lightning-result-track">CONTINUE</button>
-            </div>
-          </section>
+            <section class="round-step hidden" data-lightning-step="result">
+              <h2 id="lightning-result-heading" class="round-heading">The answer</h2>
+              <div id="lightning-result-track" class="report-track">
+                <p id="lightning-track-name"></p>
+                <p id="lightning-track-artist"></p>
+                <p id="lightning-track-year"></p>
+              </div>
+              <ul id="lightning-results" class="lightning-list"></ul>
+              <p id="lightning-winner"></p>
+              <div class="report-actions">
+                <button id="btn-lightning-report" class="btn-report-danger" type="button">REPORT SONG</button>
+                <button id="btn-lightning-continue" class="btn-round-primary" type="button" aria-describedby="lightning-winner lightning-result-track">CONTINUE</button>
+              </div>
+            </section>
 
-          <p id="lightning-error" class="error hidden" role="alert"></p>
+            <p id="lightning-error" class="error hidden" role="alert"></p>
+          </div>
         </div>
       </div>
 
       <div id="soundtrack-popup" class="round-popup hidden" role="dialog" aria-modal="true" aria-labelledby="soundtrack-intro-heading">
-        <div id="soundtrack-card" class="round-card">
-          <section class="round-step" data-soundtrack-step="intro">
-            <h2 id="soundtrack-intro-heading" class="round-heading"><span aria-hidden="true">🎬</span> Soundtrack round!</h2>
-            <p id="soundtrack-rules" class="round-message">Name the film, TV series or videogame this music comes from. The first correct answer wins the point. Shout any time, but each player gets one try: a wrong answer puts you out for this round.</p>
-            <button id="btn-soundtrack-start" class="btn-round-primary" type="button" aria-describedby="soundtrack-rules">START</button>
-          </section>
+        <div id="soundtrack-card" class="round-card round-card--soundtrack">
+          <svg class="round-art" viewBox="0 0 480 128" aria-hidden="true" focusable="false">
+            <rect class="art-base" width="480" height="128"/>
+            <rect class="art-mark" x="10" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="46" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="82" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="118" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="154" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="190" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="226" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="262" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="298" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="334" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="370" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="406" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="442" y="10" width="16" height="12" rx="3"/><rect class="art-mark" x="478" y="10" width="16" height="12" rx="3"/>
+            <rect class="art-mark" x="10" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="46" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="82" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="118" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="154" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="190" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="226" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="262" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="298" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="334" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="370" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="406" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="442" y="106" width="16" height="12" rx="3"/><rect class="art-mark" x="478" y="106" width="16" height="12" rx="3"/>
+            <rect class="art-mark" x="-62" y="32" width="136" height="64" rx="6"/>
+            <rect class="art-mark" x="90" y="32" width="136" height="64" rx="6"/>
+            <rect class="art-mark" x="242" y="32" width="136" height="64" rx="6"/>
+            <rect class="art-mark" x="394" y="32" width="136" height="64" rx="6"/>
+            <path class="art-base" d="M142 46 L182 64 L142 82 Z"/>
+            <circle class="art-base" cx="310" cy="64" r="22"/>
+            <circle class="art-mark" cx="310" cy="64" r="7"/>
+          </svg>
+          <div class="round-body">
+            <section class="round-step" data-soundtrack-step="intro">
+              <h2 id="soundtrack-intro-heading" class="round-heading">Soundtrack round</h2>
+              <ul id="soundtrack-rules" class="round-message" role="list">
+                <li>Name the film, TV series or videogame.</li>
+                <li>The first correct answer wins the point.</li>
+                <li>One try each: a wrong answer puts you out.</li>
+              </ul>
+              <button id="btn-soundtrack-start" class="btn-round-primary" type="button" aria-describedby="soundtrack-rules">START</button>
+            </section>
 
-          <section class="round-step hidden" data-soundtrack-step="listen">
-            <h2 id="soundtrack-listen-heading" class="round-heading">Name that title</h2>
-            <button id="btn-soundtrack-play" class="btn-report-secondary" type="button">PLAY</button>
-            <button id="btn-soundtrack-reveal" class="btn-round-primary" type="button">REVEAL</button>
-          </section>
+            <section class="round-step hidden" data-soundtrack-step="listen">
+              <h2 id="soundtrack-listen-heading" class="round-heading">Name that title</h2>
+              <button id="btn-soundtrack-play" class="btn-report-secondary" type="button">PLAY</button>
+              <button id="btn-soundtrack-reveal" class="btn-round-primary" type="button">REVEAL</button>
+            </section>
 
-          <section class="round-step hidden" data-soundtrack-step="result">
-            <h2 id="soundtrack-result-heading" class="round-heading">The answer</h2>
-            <div id="soundtrack-answer" class="round-answer">
-              <div id="soundtrack-cover" class="round-cover hidden"></div>
-              <p id="soundtrack-caption" class="round-caption"></p>
-              <p id="soundtrack-track-name" class="round-track-name"></p>
-              <p id="soundtrack-track-artist" class="round-track-artist"></p>
-              <p id="soundtrack-track-year" class="round-track-year"></p>
-            </div>
-            <div class="soundtrack-pick">
-              <label class="config-label" for="soundtrack-winner">Who got it?</label>
-              <select id="soundtrack-winner" aria-describedby="soundtrack-answer"></select>
-            </div>
-            <div class="report-actions">
-              <button id="btn-soundtrack-report" class="btn-report-danger" type="button">REPORT SONG</button>
-              <button id="btn-soundtrack-continue" class="btn-round-primary" type="button" aria-disabled="true">CONTINUE</button>
-            </div>
-          </section>
+            <section class="round-step hidden" data-soundtrack-step="result">
+              <h2 id="soundtrack-result-heading" class="round-heading">The answer</h2>
+              <div id="soundtrack-answer" class="round-answer">
+                <div id="soundtrack-cover" class="round-cover hidden"></div>
+                <p id="soundtrack-caption" class="round-caption"></p>
+                <p id="soundtrack-track-name" class="round-track-name"></p>
+                <p id="soundtrack-track-artist" class="round-track-artist"></p>
+                <p id="soundtrack-track-year" class="round-track-year"></p>
+              </div>
+              <fieldset id="soundtrack-winner" class="round-field" aria-describedby="soundtrack-answer">
+                <legend>Who got it?</legend>
+                <div id="soundtrack-picks" class="round-picks"></div>
+              </fieldset>
+              <div class="report-actions">
+                <button id="btn-soundtrack-report" class="btn-report-danger" type="button">REPORT SONG</button>
+                <button id="btn-soundtrack-continue" class="btn-round-primary" type="button" aria-disabled="true">CONTINUE</button>
+              </div>
+            </section>
 
-          <p id="soundtrack-error" class="error hidden" role="alert"></p>
+            <p id="soundtrack-error" class="error hidden" role="alert"></p>
+          </div>
         </div>
       </div>
 
       <div id="classical-popup" class="round-popup hidden" role="dialog" aria-modal="true" aria-labelledby="classical-intro-heading">
-        <div id="classical-card" class="round-card">
-          <section class="round-step" data-classical-step="intro">
-            <h2 id="classical-intro-heading" class="round-heading"><span aria-hidden="true">🎩</span> Distinguished gentlemen</h2>
-            <p id="classical-rules" class="round-message">Name the composer of this piece. Only the player below answers, out loud, with one guess. Right wins the point and the card; wrong, and nobody scores.</p>
-            <p id="classical-player"></p>
-            <button id="btn-classical-start" class="btn-round-primary" type="button" aria-describedby="classical-player classical-rules">START</button>
-          </section>
+        <div id="classical-card" class="round-card round-card--classical">
+          <svg class="round-art" viewBox="0 0 480 128" aria-hidden="true" focusable="false">
+            <path class="art-base" d="M0 0 H480 V104 C400 136 320 128 240 112 C160 96 80 96 0 120 Z"/>
+            <path class="art-line" d="M0 36 C120 8 200 24 260 32 S400 50 480 22"/>
+            <path class="art-line" d="M0 50 C120 22 200 38 260 46 S400 64 480 36"/>
+            <path class="art-line" d="M0 64 C120 36 200 52 260 60 S400 78 480 50"/>
+            <path class="art-line" d="M0 78 C120 50 200 66 260 74 S400 92 480 64"/>
+            <path class="art-line" d="M0 92 C120 64 200 80 260 88 S400 106 480 78"/>
+            <ellipse class="art-note" cx="92" cy="79" rx="10" ry="7.5" transform="rotate(-20 92 79)"/><path class="art-stem" d="M100.5 77 V41"/>
+            <ellipse class="art-note" cx="150" cy="63" rx="10" ry="7.5" transform="rotate(-20 150 63)"/><path class="art-stem" d="M158.5 61 V25"/>
+            <ellipse class="art-note" cx="208" cy="55" rx="10" ry="7.5" transform="rotate(-20 208 55)"/><path class="art-stem" d="M216.5 53 V17"/>
+            <ellipse class="art-note" cx="292" cy="71" rx="10" ry="7.5" transform="rotate(-20 292 71)"/><path class="art-stem" d="M300.5 69 V33"/>
+            <ellipse class="art-note" cx="350" cy="47" rx="10" ry="7.5" transform="rotate(-20 350 47)"/><path class="art-stem" d="M358.5 45 V9"/>
+            <ellipse class="art-note" cx="408" cy="63" rx="10" ry="7.5" transform="rotate(-20 408 63)"/><path class="art-stem" d="M416.5 61 V25"/>
+          </svg>
+          <div class="round-body">
+            <section class="round-step" data-classical-step="intro">
+              <h2 id="classical-intro-heading" class="round-heading">Classical music round</h2>
+              <ul id="classical-rules" class="round-message" role="list">
+                <li>Name the composer of this piece.</li>
+                <li>ONLY the player below answers, out loud.</li>
+                <li>Get it right to win the point and the card.</li>
+              </ul>
+              <p id="classical-player"></p>
+              <button id="btn-classical-start" class="btn-round-primary" type="button" aria-describedby="classical-player classical-rules">START</button>
+            </section>
 
-          <section class="round-step hidden" data-classical-step="listen">
-            <h2 id="classical-listen-heading" class="round-heading"></h2>
-            <button id="btn-classical-play" class="btn-report-secondary" type="button" aria-describedby="classical-listen-heading">PLAY</button>
-            <button id="btn-classical-reveal" class="btn-round-primary" type="button">REVEAL</button>
-          </section>
+            <section class="round-step hidden" data-classical-step="listen">
+              <h2 id="classical-listen-heading" class="round-heading"></h2>
+              <button id="btn-classical-play" class="btn-report-secondary" type="button" aria-describedby="classical-listen-heading">PLAY</button>
+              <button id="btn-classical-reveal" class="btn-round-primary" type="button">REVEAL</button>
+            </section>
 
-          <section class="round-step hidden" data-classical-step="result">
-            <h2 id="classical-result-heading" class="round-heading" tabindex="-1" aria-describedby="classical-answer classical-question">The answer</h2>
-            <div id="classical-answer" class="round-answer">
-              <div id="classical-cover" class="round-cover hidden"></div>
-              <p id="classical-caption" class="round-caption"></p>
-              <p id="classical-track-name" class="round-track-name"></p>
-              <p id="classical-track-artist" class="round-track-artist"></p>
-              <p id="classical-track-year" class="round-track-year"></p>
-            </div>
-            <p id="classical-question"></p>
-            <div class="report-actions">
-              <button id="btn-classical-report" class="btn-report-danger" type="button">REPORT SONG</button>
-              <button id="btn-classical-missed" class="btn-report-secondary" type="button">MISSED</button>
-              <button id="btn-classical-got-it" class="btn-round-primary" type="button" aria-describedby="classical-question">GOT IT</button>
-            </div>
-          </section>
+            <section class="round-step hidden" data-classical-step="result">
+              <h2 id="classical-result-heading" class="round-heading" tabindex="-1" aria-describedby="classical-answer classical-question">The answer</h2>
+              <div id="classical-answer" class="round-answer">
+                <div id="classical-cover" class="round-cover hidden"></div>
+                <p id="classical-caption" class="round-caption"></p>
+                <p id="classical-track-name" class="round-track-name"></p>
+                <p id="classical-track-artist" class="round-track-artist"></p>
+                <p id="classical-track-year" class="round-track-year"></p>
+              </div>
+              <p id="classical-question"></p>
+              <div class="report-actions">
+                <button id="btn-classical-report" class="btn-report-danger" type="button">REPORT SONG</button>
+                <button id="btn-classical-missed" class="btn-report-secondary" type="button">MISSED</button>
+                <button id="btn-classical-got-it" class="btn-round-primary" type="button" aria-describedby="classical-question">GOT IT</button>
+              </div>
+            </section>
 
-          <p id="classical-error" class="error hidden" role="alert"></p>
+            <p id="classical-error" class="error hidden" role="alert"></p>
+          </div>
         </div>
       </div>
 

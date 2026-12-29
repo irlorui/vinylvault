@@ -176,7 +176,6 @@ const reportDoneMessage      = document.getElementById('report-done-message');
 const btnReportContinue      = document.getElementById('btn-report-continue');
 const reportError            = document.getElementById('report-error');
 const lightningPopup         = document.getElementById('lightning-popup');
-const lightningCard          = document.getElementById('lightning-card');
 const lightningSteps         = lightningPopup.querySelectorAll('[data-lightning-step]');
 const lightningOrder         = document.getElementById('lightning-order');
 const lightningRows          = document.getElementById('lightning-rows');
@@ -193,7 +192,6 @@ const btnLightningSubmit     = document.getElementById('btn-lightning-submit');
 const btnLightningReport     = document.getElementById('btn-lightning-report');
 const btnLightningContinue   = document.getElementById('btn-lightning-continue');
 const soundtrackPopup        = document.getElementById('soundtrack-popup');
-const soundtrackCard         = document.getElementById('soundtrack-card');
 const soundtrackSteps        = soundtrackPopup.querySelectorAll('[data-soundtrack-step]');
 const soundtrackError        = document.getElementById('soundtrack-error');
 const soundtrackCover        = document.getElementById('soundtrack-cover');
@@ -202,13 +200,13 @@ const soundtrackTrackName    = document.getElementById('soundtrack-track-name');
 const soundtrackTrackArtist  = document.getElementById('soundtrack-track-artist');
 const soundtrackTrackYear    = document.getElementById('soundtrack-track-year');
 const soundtrackWinner       = document.getElementById('soundtrack-winner');
+const soundtrackPicks        = document.getElementById('soundtrack-picks');
 const btnSoundtrackStart     = document.getElementById('btn-soundtrack-start');
 const btnSoundtrackPlay      = document.getElementById('btn-soundtrack-play');
 const btnSoundtrackReveal    = document.getElementById('btn-soundtrack-reveal');
 const btnSoundtrackReport    = document.getElementById('btn-soundtrack-report');
 const btnSoundtrackContinue  = document.getElementById('btn-soundtrack-continue');
 const classicalPopup         = document.getElementById('classical-popup');
-const classicalCard          = document.getElementById('classical-card');
 const classicalSteps         = classicalPopup.querySelectorAll('[data-classical-step]');
 const classicalError         = document.getElementById('classical-error');
 const classicalPlayer        = document.getElementById('classical-player');
@@ -900,13 +898,26 @@ btnReportConfirmNo.addEventListener('click', () => {
 });
 
 /**
+ * The one radio of a group that Tab stops on: the checked one, else the first.
+ * @param {HTMLInputElement} radio - Any radio of the group.
+ * @param {HTMLElement} dialog - The dialog holding the group.
+ */
+function radioTabStop(radio, dialog) {
+  const group = Array.from(dialog.querySelectorAll('input[type="radio"]'))
+    .filter(el => el.name === radio.name);
+  return group.find(el => el.checked) ?? group[0];
+}
+
+/**
  * Keeps Tab and Shift+Tab inside a dialog.
  * @param {KeyboardEvent} e - A Tab keydown.
  * @param {HTMLElement} dialog - The open dialog.
  */
 function trapFocus(e, dialog) {
   const items = Array.from(dialog.querySelectorAll('input, select, button'))
-    .filter(el => !el.disabled && el.offsetParent !== null);
+    // :disabled also covers controls inside a disabled fieldset.
+    .filter(el => !el.matches(':disabled') && el.offsetParent !== null)
+    .filter(el => el.type !== 'radio' || el === radioTabStop(el, dialog));
   e.preventDefault();
   if (!items.length) return;
   const idx = items.indexOf(document.activeElement);
@@ -1393,7 +1404,7 @@ btnLightningSubmit.addEventListener('click', () => {
   render();
   // Start at the top so a short screen shows the answer before the buttons.
   btnLightningContinue.focus({ preventScroll: true });
-  lightningCard.scrollTop = 0;
+  lightningPopup.scrollTop = 0;
 });
 
 btnLightningPlay.addEventListener('click', () => toggleRoundPlayback(game.lightning));
@@ -1471,25 +1482,39 @@ function startSoundtrack(track) {
 }
 
 /**
- * Fills the "Who got it?" select. Runs once per round so that later renders
- * never reset the choice.
+ * Builds the "Who got it?" radio pills, one per player plus Nobody. Runs once
+ * per round so that later renders never reset the choice or move focus.
  * @param {Object|null} round - game.soundtrack.
  */
 function buildSoundtrackWinners(round) {
-  const placeholder = new Option('Choose…', '');
-  placeholder.disabled = true;
-  const players = round ? game.players.map((p, i) => new Option(p.name, String(i))) : [];
-  soundtrackWinner.replaceChildren(placeholder, ...players, new Option('Nobody', NOBODY));
-  soundtrackWinner.value = round?.winner ?? '';
+  const choices = round
+    ? [...game.players.map((p, i) => [String(i), p.name]), [NOBODY, 'Nobody']]
+    : [];
+  soundtrackPicks.replaceChildren(...choices.map(([value, text]) => {
+    const pick = document.createElement('label');
+    pick.className = 'round-pick';
+
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'soundtrack-winner';
+    input.value = value;
+    input.checked = round.winner === value;
+
+    const name = document.createElement('span');
+    name.textContent = text;
+
+    pick.append(input, name);
+    return pick;
+  }));
 }
 
 /** Re-renders the soundtrack dialog from game.soundtrack. */
 function renderSoundtrack() {
   const round = game.soundtrack;
   soundtrackPopup.classList.toggle('hidden', !round);
-  if (soundtrackWinner.round !== round) {
+  if (soundtrackPicks.round !== round) {
     buildSoundtrackWinners(round);
-    soundtrackWinner.round = round;
+    soundtrackPicks.round = round;
   }
 
   const step = round?.step ?? LISTEN_STEP.INTRO;
@@ -1532,13 +1557,13 @@ btnSoundtrackReveal.addEventListener('click', () => {
   round.step = LISTEN_STEP.RESULT;
   render();
   // Start at the top so a short screen shows the answer before the buttons.
-  soundtrackWinner.focus({ preventScroll: true });
-  soundtrackCard.scrollTop = 0;
+  soundtrackPicks.querySelector('input').focus({ preventScroll: true });
+  soundtrackPopup.scrollTop = 0;
 });
 
-soundtrackWinner.addEventListener('change', () => {
+soundtrackWinner.addEventListener('change', (e) => {
   if (!game.soundtrack) return;
-  game.soundtrack.winner = soundtrackWinner.value;
+  game.soundtrack.winner = e.target.value;
   render();
 });
 
@@ -1554,7 +1579,7 @@ btnSoundtrackReport.addEventListener('click', () => {
   if (round && !round.busy) openReport(REPORT_SOURCE.SOUNDTRACK, round.track);
 });
 
-// ─── CLASSICAL ROUND (Distinguished gentlemen) ─────────────────────────────
+// ─── CLASSICAL MUSIC ROUND ─────────────────────────────
 
 /**
  * Takes the next player from a shuffled bag, so nobody is picked twice until
@@ -1656,7 +1681,7 @@ btnClassicalReveal.addEventListener('click', () => {
   render();
   // The heading takes focus, so a repeated Enter cannot press a scoring button.
   classicalResultHeading.focus({ preventScroll: true });
-  classicalCard.scrollTop = 0;
+  classicalPopup.scrollTop = 0;
 });
 
 btnClassicalGotIt.addEventListener('click', () => answerClassical(true));

@@ -124,7 +124,7 @@ After all playlists are fetched, unique artist IDs are batched into groups of 50
 - **Compilation filter** — `_is_compilation_album` checks the album name against a list of patterns (Greatest Hits, Best Of, Éxitos, year ranges like 1982–1994, etc.). Matching tracks are dropped entirely so their incorrect release year (the compilation's year, not the original) never enters the DB.
 - **Cross-ID deduplication** — tracks with the same lowercase title and artist set that appear under multiple Spotify IDs (e.g. a reissue) are merged, keeping the earliest release year.
 
-**Event playlists:** songs in the playlists set by `SOUNDTRACK_PLAYLIST_ID` (soundtrack rounds) and `CLASSICAL_PLAYLIST_ID` (Distinguished gentlemen) are treated differently. They skip the compilation filter, and are only merged with copies from the same event playlist (here and in step 10), because their year is that of the film, series, game or composition and their cover is part of the answer. Their years are corrected in `reported_songs.sql`.
+**Event playlists:** songs in the playlists set by `SOUNDTRACK_PLAYLIST_ID` (soundtrack rounds) and `CLASSICAL_PLAYLIST_ID` (classical music rounds) are treated differently. They skip the compilation filter, and are only merged with copies from the same event playlist (here and in step 10), because their year is that of the film, series, game or composition and their cover is part of the answer. Their years are corrected in `reported_songs.sql`.
 
 The URL of the largest album cover is stored in `album_image_url`.
 

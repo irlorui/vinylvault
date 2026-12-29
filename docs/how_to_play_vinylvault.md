@@ -18,7 +18,7 @@ Before starting, click **CONFIG** to customise the game:
 | **Players** | Number of players in this game (1–4). Adding players creates a name field for each one. | 1 |
 | **Lightning rounds** | Turns [lightning rounds](#-lightning-rounds) on or off. They need 2 or more players. | On |
 | **Soundtrack rounds** | Turns [soundtrack rounds](#-soundtrack-rounds) on or off. They need 2 or more players. | On |
-| **Distinguished gentlemen** | Turns [Distinguished gentlemen](#-distinguished-gentlemen) on or off. It needs 2 or more players. | On |
+| **Classical music rounds** | Turns [classical music rounds](#-classical-music-rounds) on or off. They need 2 or more players. | On |
 | **Player names** | Display name for each player, shown in the game header. | Player 1, Player 2, … |
 
 > 💡 You must select a device before START becomes available.
@@ -54,7 +54,7 @@ The example below shows incorrect years caused by this:
 | Track | Problem | Fix |
 |-------|---------|-----|
 | Elvis Presley — *Suspicious Minds* | Sourced from a compilation | Add the original album version to the playlist instead |
-| Beethoven — classical works | The album year is that of the recording, not of the piece | Avoid classical music in normal playlists. For [Distinguished gentlemen](#-distinguished-gentlemen), correct the year with **REPORT SONG** |
+| Beethoven — classical works | The album year is that of the recording, not of the piece | Avoid classical music in normal playlists. For [classical music rounds](#-classical-music-rounds), correct the year with **REPORT SONG** |
 
 > ⚠️ **Avoid compilation albums in your playlist.** Remastered editions are fine — they usually retain the original album year.
 
@@ -191,7 +191,7 @@ With 2 or more players, **one event takes place after every full round**: each p
 
 - ⚡ [Lightning rounds](#-lightning-rounds)
 - 🎬 [Soundtrack rounds](#-soundtrack-rounds)
-- 🎩 [Distinguished gentlemen rounds](#-distinguished-gentlemen-rounds)
+- 🎼 [Classical music rounds](#-classical-music-rounds)
 
 You can turn each one off in **CONFIG**. An event that has no songs left is no longer picked. With all of them off or out of songs, the game goes on without events.
 
@@ -211,6 +211,8 @@ All players guess the release year of the same song, and the **closest guess tha
 
 ![Lightning round Player inputs](images/lightning_round_inputs.png)
 
+![Lightning round result](images/lightning_round_result.png)
+
 - 🟢 **At least one guess is the real year or earlier.** The closest of those guesses scores a point and the card joins that player's timeline. This can win them the game!
 - 🔴 **Every guess is after the real year.** Nobody scores.
 
@@ -226,11 +228,15 @@ If something is wrong with the song, click **REPORT SONG** before continuing (se
 
 Everyone hears a song from a film, TV series or video game and tries to **name where it is from**.
 
+![Soundtrack round pop-up window](images/soundtrack_round_starter.png)
+
 1. A popup announces the round. Click **START**, then **PLAY** to hear the song.
 2. Anyone can shout an answer at any time. Nothing is typed: the table decides who is right.
 3. Each player gets **one try**. A wrong answer puts you out for this round, and the others keep listening.
 4. When someone has answered, or everyone gives up, click **REVEAL**. The album cover shows the answer, with the title, song, artist and year below it.
-5. Choose who got it under **Who got it?**, or **Nobody**, and click **CONTINUE**.
+5. Under **Who got it?**, click the name of the player who got it, or **Nobody**, and click **CONTINUE**.
+
+![Soundtrack round result](images/soundtrack_round_result.png)
 
 The **first correct answer** scores a point, and the card joins that player's timeline in its right place, whatever its year. This can win them the game!
 
@@ -242,14 +248,20 @@ If something is wrong with the song, click **REPORT SONG** before continuing (se
 
 ---
 
-## 🎩 Distinguished gentlemen rounds
+## 🎼 Classical music rounds
 
 One player hears a piece of classical music and has to **name its composer**. The player is picked at random, but nobody is picked twice until everyone has been picked once.
+
+![Classical music round pop-up window](images/classical_round_starter.png)
 
 1. A popup announces the event and the chosen player. Click **START**, then **PLAY** to hear the piece.
 2. Only the chosen player may answer, out loud, and gets **one guess**.
 3. Click **REVEAL** to see the composer, with the album cover, the piece, the performers and the year.
 4. Click **GOT IT** if the answer was right, or **MISSED** if it wasn't.
+
+![Classical music round question](images/classical_round_question.png)
+
+![Classical music round result](images/classical_round_result.png)
 
 - 🟢 **Got it.** The player scores a point, and the card joins their timeline in its right place. This can win them the game!
 - 🔴 **Missed.** Nobody scores.
@@ -284,7 +296,7 @@ flowchart TD
     next --> special{"Full round played?<br/>2+ players"}
     special -->|"no: new song"| drawn
     special -->|"yes"| pick{"Random event"}
-    pick -->|"🎩 gentlemen"| composer["One random player<br/>names the composer"]
+    pick -->|"🎼 classical"| composer["One random player<br/>names the composer"]
     composer -->|"REVEAL"| answer["Composer shown<br/>GOT IT: card and score + 1<br/>MISSED: nobody scores"]
     answer --> lwin
     answer -->|"REPORT SONG: nobody scores"| composer
