@@ -67,6 +67,14 @@
           <span id="soundtrack-hint" class="config-hint">Needs 2 or more players</span>
         </div>
         <div class="config-row">
+          <label class="config-label" for="classical-select">DISTINGUISHED GENTLEMEN</label>
+          <select id="classical-select" aria-describedby="classical-hint">
+            <option value="on" selected>On</option>
+            <option value="off">Off</option>
+          </select>
+          <span id="classical-hint" class="config-hint">Needs 2 or more players</span>
+        </div>
+        <div class="config-row">
           <label class="config-label" for="player-count-select">PLAYERS</label>
           <select id="player-count-select">
             <option value="1" selected>1</option>
@@ -191,12 +199,12 @@
 
           <section class="round-step hidden" data-soundtrack-step="result">
             <h2 id="soundtrack-result-heading" class="round-heading">The answer</h2>
-            <div id="soundtrack-answer">
-              <div id="soundtrack-cover" class="hidden"></div>
-              <p id="soundtrack-caption"></p>
-              <p id="soundtrack-track-name"></p>
-              <p id="soundtrack-track-artist"></p>
-              <p id="soundtrack-track-year"></p>
+            <div id="soundtrack-answer" class="round-answer">
+              <div id="soundtrack-cover" class="round-cover hidden"></div>
+              <p id="soundtrack-caption" class="round-caption"></p>
+              <p id="soundtrack-track-name" class="round-track-name"></p>
+              <p id="soundtrack-track-artist" class="round-track-artist"></p>
+              <p id="soundtrack-track-year" class="round-track-year"></p>
             </div>
             <div class="soundtrack-pick">
               <label class="config-label" for="soundtrack-winner">Who got it?</label>
@@ -209,6 +217,42 @@
           </section>
 
           <p id="soundtrack-error" class="error hidden" role="alert"></p>
+        </div>
+      </div>
+
+      <div id="classical-popup" class="round-popup hidden" role="dialog" aria-modal="true" aria-labelledby="classical-intro-heading">
+        <div id="classical-card" class="round-card">
+          <section class="round-step" data-classical-step="intro">
+            <h2 id="classical-intro-heading" class="round-heading"><span aria-hidden="true">🎩</span> Distinguished gentlemen</h2>
+            <p id="classical-rules" class="round-message">Name the composer of this piece. Only the player below answers, out loud, with one guess. Right wins the point and the card; wrong, and nobody scores.</p>
+            <p id="classical-player"></p>
+            <button id="btn-classical-start" class="btn-round-primary" type="button" aria-describedby="classical-player classical-rules">START</button>
+          </section>
+
+          <section class="round-step hidden" data-classical-step="listen">
+            <h2 id="classical-listen-heading" class="round-heading"></h2>
+            <button id="btn-classical-play" class="btn-report-secondary" type="button" aria-describedby="classical-listen-heading">PLAY</button>
+            <button id="btn-classical-reveal" class="btn-round-primary" type="button">REVEAL</button>
+          </section>
+
+          <section class="round-step hidden" data-classical-step="result">
+            <h2 id="classical-result-heading" class="round-heading" tabindex="-1" aria-describedby="classical-answer classical-question">The answer</h2>
+            <div id="classical-answer" class="round-answer">
+              <div id="classical-cover" class="round-cover hidden"></div>
+              <p id="classical-caption" class="round-caption"></p>
+              <p id="classical-track-name" class="round-track-name"></p>
+              <p id="classical-track-artist" class="round-track-artist"></p>
+              <p id="classical-track-year" class="round-track-year"></p>
+            </div>
+            <p id="classical-question"></p>
+            <div class="report-actions">
+              <button id="btn-classical-report" class="btn-report-danger" type="button">REPORT SONG</button>
+              <button id="btn-classical-missed" class="btn-report-secondary" type="button">MISSED</button>
+              <button id="btn-classical-got-it" class="btn-round-primary" type="button" aria-describedby="classical-question">GOT IT</button>
+            </div>
+          </section>
+
+          <p id="classical-error" class="error hidden" role="alert"></p>
         </div>
       </div>
 

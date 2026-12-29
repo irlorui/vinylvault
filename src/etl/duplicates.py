@@ -14,23 +14,33 @@ from src.etl.db import DuckDBClient
 logger = logging.getLogger(__name__)
 
 # Tracks without artists drop out through the inner join. The first row of each
-# (title, artist set, soundtrack or not) group is kept: earliest year, unknown
-# years last, then lowest id. The parameter is the soundtrack playlist URI; with
-# NULL no track counts as soundtrack.
+# (title, artist set, event playlist) group is kept: earliest year, unknown
+# years last, then lowest id. The parameter is the ordered list of event
+# playlist URIs. event_tracks has one row per track, the position of the first
+# listed playlist that contains it, so a track in two of them is not repeated.
+# Normal tracks have a NULL position and form their own group.
 _DUPLICATES_SQL = """
-WITH songs AS (
+WITH event_playlists AS (
+    SELECT unnest(uris) AS playlist_uri, generate_subscripts(uris, 1) AS position
+    FROM (SELECT CAST(? AS VARCHAR[]) AS uris)
+),
+event_tracks AS (
+    SELECT pt.track_id, min(e.position) AS event_position
+    FROM event_playlists e
+    JOIN raw.playlists p ON p.playlist_uri = e.playlist_uri
+    JOIN raw.playlist_tracks pt ON pt.playlist_id = p.id
+    GROUP BY pt.track_id
+),
+songs AS (
     SELECT t.id, t.track_uri, t.name, t.release_year,
            lower(trim(t.name)) AS title,
            list(ta.artist_id ORDER BY ta.artist_id) AS artist_ids,
-           EXISTS (
-               SELECT 1 FROM raw.playlist_tracks pt
-               JOIN raw.playlists p ON p.id = pt.playlist_id
-               WHERE pt.track_id = t.id AND p.playlist_uri = ?
-           ) AS is_soundtrack
+           e.event_position
     FROM raw.tracks t
     JOIN raw.tracks_artists ta ON ta.track_id = t.id
+    LEFT JOIN event_tracks e ON e.track_id = t.id
     WHERE t.status IS DISTINCT FROM 'in_review' AND trim(t.name) <> ''
-    GROUP BY t.id, t.track_uri, t.name, t.release_year
+    GROUP BY t.id, t.track_uri, t.name, t.release_year, e.event_position
 ),
 ranked AS (
     SELECT id, track_uri, name, release_year,
@@ -40,7 +50,7 @@ ranked AS (
            first_value(release_year) OVER song AS kept_year
     FROM songs
     WINDOW song AS (
-        PARTITION BY title, artist_ids, is_soundtrack
+        PARTITION BY title, artist_ids, event_position
         ORDER BY release_year ASC NULLS LAST, id
     )
 )
@@ -52,20 +62,21 @@ ORDER BY kept_id, copy_number
 
 
 def remove_duplicate_tracks(
-    db: DuckDBClient, soundtrack_playlist_uri: str | None = None
+    db: DuckDBClient, event_playlist_uris: list[str] | None = None
 ) -> int:
     """Delete duplicate songs, keeping the copy with the earliest release year.
 
     Songs are duplicates when their trimmed, lowercased titles match and they
     have exactly the same artists. Tracks in review are ignored. Playlist links
     of a removed copy are moved to the kept one. Everything happens in one
-    transaction. A track in the soundtrack playlist is never grouped with one
-    that is not, because their years mean different things.
+    transaction. Tracks of an event playlist are only grouped with tracks of
+    the same one, because their years and reveal answers mean different things.
+    A track in two event playlists belongs to the first one listed.
 
     Args:
         db: Active DuckDB client.
-        soundtrack_playlist_uri: ``raw.playlists.playlist_uri`` of the
-            soundtrack playlist, if any.
+        event_playlist_uris: ``raw.playlists.playlist_uri`` of the event
+            playlists, in order of precedence.
 
     Returns:
         Number of tracks removed.
@@ -78,7 +89,7 @@ def remove_duplicate_tracks(
         cursor.execute("BEGIN TRANSACTION")
         try:
             duplicates = cursor.execute(
-                _DUPLICATES_SQL, [soundtrack_playlist_uri]
+                _DUPLICATES_SQL, [event_playlist_uris or []]
             ).fetchall()
             for track_id, _, _, _, kept_id, _, _ in duplicates:
                 _remove_track(cursor, track_id, kept_id)

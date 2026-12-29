@@ -217,7 +217,8 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 #win-score-select,
 #lightning-select,
-#soundtrack-select {
+#soundtrack-select,
+#classical-select {
   background: transparent;
   color: #e0e0e0;
   border: none;
@@ -228,10 +229,12 @@ button:disabled { opacity: 0.3; cursor: default; }
 
 #win-score-select:focus,
 #lightning-select:focus,
-#soundtrack-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
+#soundtrack-select:focus,
+#classical-select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-accent); border-radius: 4px; }
 #win-score-select:hover,
 #lightning-select:hover,
-#soundtrack-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
+#soundtrack-select:hover,
+#classical-select:hover { background: rgba(255, 255, 255, 0.06); border-radius: 4px; }
 
 .config-hint {
   font-size: 0.8rem;
@@ -891,12 +894,13 @@ button:disabled { opacity: 0.3; cursor: default; }
   }
 }
 
-/* ─── Soundtrack round ────────────────────────────────────────────────────── */
+/* ─── Listening rounds: soundtrack and classical ──────────────────────────── */
 
 /* Tighter than the other steps so the result fits a small laptop screen. */
-.round-step[data-soundtrack-step="result"] { gap: 0.75rem; }
+.round-step[data-soundtrack-step="result"],
+.round-step[data-classical-step="result"] { gap: 0.75rem; }
 
-#soundtrack-answer {
+.round-answer {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -904,9 +908,9 @@ button:disabled { opacity: 0.3; cursor: default; }
   width: 100%;
 }
 
-#soundtrack-cover { width: min(100%, 16rem, 32vh); }
+.round-cover { width: min(100%, 16rem, 32vh); }
 
-#soundtrack-cover img {
+.round-cover img {
   display: block;
   width: 100%;
   height: auto;
@@ -915,10 +919,18 @@ button:disabled { opacity: 0.3; cursor: default; }
   border-radius: var(--radius-panel);
 }
 
-#soundtrack-caption { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
-#soundtrack-track-name { font-size: 1.1rem; }
-#soundtrack-track-artist { font-size: 1rem; color: var(--color-text-dim); }
-#soundtrack-track-year { font-size: 1.4rem; font-weight: 700; }
+.round-caption { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+.round-track-name { font-size: 1.1rem; }
+.round-track-artist { font-size: 1rem; color: var(--color-text-dim); }
+.round-track-year { font-size: 1.4rem; font-weight: 700; }
+
+/* Piece and performer names run long, so the classical cover is smaller. */
+#classical-cover { width: min(100%, 12rem, 24vh); }
+
+#classical-player { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+
+/* Focused by script only, to announce the answer. */
+#classical-result-heading:focus { outline: none; }
 
 .soundtrack-pick {
   display: flex;

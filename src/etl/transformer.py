@@ -28,7 +28,7 @@ def _largest_image_url(images: list[dict] | None) -> str | None:
 
 
 def transform_tracks(
-    raw_tracks: list[dict], soundtrack_track_ids: set[str] | None = None
+    raw_tracks: list[dict], event_playlist_by_track: dict[str, str] | None = None
 ) -> list[dict]:
     """Convert raw Spotify track dicts to DB row dicts for raw.tracks.
 
@@ -37,10 +37,11 @@ def transform_tracks(
     Deduplicates by track_id and by (name, artist_ids), keeping the earliest
     release year when the same song appears under multiple track IDs.
 
-    Tracks in ``soundtrack_track_ids`` skip the compilation filter (their years
-    are corrected by hand) and are never merged with other tracks.
+    Tracks in ``event_playlist_by_track`` (track id to event playlist URI) skip
+    the compilation filter (their years are corrected by hand) and are only
+    merged with tracks of the same event playlist.
     """
-    soundtrack_ids = soundtrack_track_ids or set()
+    event_playlists = event_playlist_by_track or {}
     seen_uri: set[str] = set()
     seen_song: dict[tuple, int] = {}  # (name_lower, frozenset_artist_ids) → rows index
     rows: list[dict] = []
@@ -53,13 +54,13 @@ def transform_tracks(
 
         album = track.get("album") or {}
         album_name = album.get("name", "")
-        is_soundtrack = track_id in soundtrack_ids
-        if not is_soundtrack and _is_compilation_album(album_name):
+        event_playlist = event_playlists.get(track_id)  # None for normal tracks
+        if event_playlist is None and _is_compilation_album(album_name):
             continue
 
         release_year = _parse_year(album.get("release_date", ""))
         artist_ids = frozenset(a.get("id", "") for a in (track.get("artists") or []))
-        song_key = (track.get("name", "").lower(), artist_ids, is_soundtrack)
+        song_key = (track.get("name", "").lower(), artist_ids, event_playlist)
 
         row = {
             "track_uri": track_id,

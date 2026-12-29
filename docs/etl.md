@@ -108,7 +108,7 @@ After all playlists are fetched, unique artist IDs are batched into groups of 50
 - **Compilation filter** — `_is_compilation_album` checks the album name against a list of patterns (Greatest Hits, Best Of, Éxitos, year ranges like 1982–1994, etc.). Matching tracks are dropped entirely so their incorrect release year (the compilation's year, not the original) never enters the DB.
 - **Cross-ID deduplication** — tracks with the same lowercase title and artist set that appear under multiple Spotify IDs (e.g. a reissue) are merged, keeping the earliest release year.
 
-**Soundtrack playlist:** songs in the playlist set by `SOUNDTRACK_PLAYLIST_ID` are used for soundtrack rounds and are treated differently. They skip the compilation filter, and are never merged with a copy from another playlist (here or in step 10), because their year is that of the film, series or game and their album cover is the answer. Their years are corrected in `reported_songs.sql`.
+**Event playlists:** songs in the playlists set by `SOUNDTRACK_PLAYLIST_ID` (soundtrack rounds) and `CLASSICAL_PLAYLIST_ID` (Distinguished gentlemen) are treated differently. They skip the compilation filter, and are only merged with copies from the same event playlist (here and in step 10), because their year is that of the film, series, game or composition and their cover is part of the answer. Their years are corrected in `reported_songs.sql`.
 
 The URL of the largest album cover is stored in `album_image_url`.
 
@@ -148,7 +148,7 @@ UPDATE raw.tracks SET release_year = 1969, status = 'reviewed' WHERE track_uri =
 | `review` | `UPDATE` with `status = 'in_review'` |
 | `delete` | `DELETE` from `raw.tracks_artists`, `raw.playlist_tracks` and `raw.tracks` |
 
-**Soundtrack titles:** the script can also set `media_title`, the film, series or game shown at the reveal of a soundtrack round when the album name doesn't say it. Keep these statements above the first `-- song:` entry, so that reporting a song doesn't overwrite them.
+**Event answers:** the script can also set `media_title`, the answer shown at an event's reveal: the film, series or game when the album name doesn't say it, or the composer of a classical piece. Keep these statements above the first `-- song:` entry, so that reporting a song doesn't overwrite them.
 
 **Reviewing a song that was reported for later:** stop the server, then edit the song's entry in the script. Set `status = 'reviewed'`, and add `release_year = <year>` if the year was wrong. Run `make migrate` (or `make dev-migrate`) and start the server again. Changing the status only in the database doesn't last, because the next ETL run applies the script again.
 
@@ -198,7 +198,7 @@ The database lives at `data/vinylvault.duckdb`. Migrations are in `src/etl/migra
 | `updated_at` | `TIMESTAMP` | Last upserted |
 | `status` | `VARCHAR` | NULL = active; `'in_review'` = reported by player (excluded from games); `'reviewed'` = year corrected or cleared (eligible for games) |
 | `album_image_url` | `VARCHAR` | Largest album cover on Spotify; NULL until the song's playlist is fetched again |
-| `media_title` | `VARCHAR` | Film, series or game of a soundtrack song, only when the album name doesn't say it. Set by `reported_songs.sql`, never by the upsert |
+| `media_title` | `VARCHAR` | Answer shown at an event's reveal: film, series or game (only when the album name doesn't say it), or composer. Set by `reported_songs.sql`, never by the upsert |
 
 #### `raw.artists`
 

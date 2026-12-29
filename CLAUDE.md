@@ -105,7 +105,8 @@ docs/
 | `GET`  | `/api/environment` | `is_dev`: whether the database in use is in a `dev` folder (`EnvironmentResponse`) |
 | `GET`  | `/api/reference-year` | Random anchor year 1960–now (`ReferenceYearResponse`) |
 | `GET`  | `/api/song` | Random track, optional `?playlists=id1,id2&exclude=id1,id2` (`TrackResponse`) |
-| `GET`  | `/api/soundtrack/song` | Random unplayed soundtrack-playlist song with `image_url` and `media_title` (`SoundtrackResponse`; 404 if none left) |
+| `GET`  | `/api/soundtrack/song` | Random unplayed soundtrack-playlist song with `image_url` and `media_title` (`EventSongResponse`; 404 if none left) |
+| `GET`  | `/api/classical/song` | Same, from the classical playlist; `media_title` is the composer |
 | `GET`  | `/api/playlists` | All active playlists (`list[PlaylistInfo]`) |
 | `GET`  | `/api/devices` | List available Spotify devices (`list[DeviceResponse]`) |
 | `PUT`  | `/api/device/{device_id}` | Pin a device for playback (204) |
@@ -138,7 +139,7 @@ docs/
 idle → started → placing → placed → started  (correct reveal → NEXT TURN or NEW SONG)
                                   → wrong → started  (wrong reveal: popup with NEXT TURN / REPORT SONG)
                           → won  (score reaches game.winScore)
-end of any turn → lightning or soundtrack → placing  (or → won)
+end of a full round → lightning, soundtrack or classical → placing  (or → won)
 ```
 
 - **`idle`**: only START button shown
@@ -148,6 +149,7 @@ end of any turn → lightning or soundtrack → placing  (or → won)
 - **`wrong`**: pending card animates red then disappears; wrong popup shown with the song's details
 - **`lightning`**: popup where all players guess the year of one song; normal controls hidden
 - **`soundtrack`**: popup where players name the film, series or game of one song; normal controls hidden
+- **`classical`**: popup where one picked player names the composer of a piece; normal controls hidden
 - **`won`**: full-screen congratulations overlay; PLAY AGAIN resets to `idle`
 
 `render()` calls `renderTimeline()` + `renderPlayers()` + `updateUI()` on every state change.
@@ -160,11 +162,15 @@ After a correct reveal the current player's turn doesn't end immediately — `ga
 
 Reporting (REPORT SONG, after a right or wrong card) opens a three-step dialog (`REPORT_STEP`: choose → confirm → done) driven by `game.report` and `renderReport()`. A successful report discards the card, takes back its point if it had scored, and lets the same player draw again.
 
-**Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): `advanceTurn()` rolls once in `pickRound()` at the end of every turn (`LIGHTNING_PROBABILITY`, 10%), up to `game.winScore` rounds per game (`game.lightningCount`; replacements after a report don't count). State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The highest guess that is not after the real year wins (`lightningWinnerPosition()`); if every guess is later, nobody scores. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
+**Events** (2+ players): exactly one after every full round, when the turn returns to the first player. `advanceTurn()` tries the types enabled in CONFIG in random order until one has a song, otherwise plays a normal turn; `game.eventDue` keeps the event for the next NEW SONG if drawing fails.
 
-**Soundtrack rounds** (2+ players, 10%, same single roll and per-game cap as lightning): state in `game.soundtrack` (`SOUNDTRACK_STEP`: intro → listen → result). Players answer out loud; the winner or Nobody is picked in a dropdown after the cover is revealed. `closeRound()` is shared with lightning (score, card by year, win check, next song). If no soundtrack song can be fetched, a normal turn is played.
+**Lightning rounds** (2+ players, `game.lightningEnabled`, set in CONFIG): see **Events** for when they start. State lives in `game.lightning` (`null` when closed; `LIGHTNING_STEP`: intro → guess → result) and its track is kept out of `game.currentTrack`. The highest guess that is not after the real year wins (`lightningWinnerPosition()`); if every guess is later, nobody scores. The point and card are given on CONTINUE, not at reveal, so reporting the song never takes a point back; a report starts a new round without a roll. The winner may not be the current player, hence `player_index` on `/api/score/add`.
 
-**Soundtrack playlist** (`Settings.soundtrack_playlist_id`, env `SOUNDTRACK_PLAYLIST_ID`): its songs are identified by the playlist, not by genre. `GET /api/song` leaves them out unless that empties the pool. `release_year` is the launch year of the original film/series/game, set in `reported_songs.sql`; `media_title` (same script, block above the first `-- song:` entry) is the reveal caption when the album name isn't clear. The ETL exempts them from the compilation filter and never merges them with copies from other playlists.
+**Soundtrack rounds** (`game.soundtrackEnabled`): state in `game.soundtrack` (`LISTEN_STEP`: intro → listen → result). Players answer out loud; the winner or Nobody is picked in a dropdown after the cover is revealed. `closeRound()` is shared with lightning (score, card by year, win check, next song). If no soundtrack song can be fetched, a normal turn is played.
+
+**Distinguished gentlemen** (`game.classicalEnabled`): state in `game.classical`, same steps as soundtrack rounds. One player, drawn from a shuffled bag so nobody repeats until all have been picked, names the composer; GOT IT / MISSED closes the round.
+
+**Event playlists** (`Settings.soundtrack_playlist_id` / `classical_playlist_id`, env `SOUNDTRACK_PLAYLIST_ID` / `CLASSICAL_PLAYLIST_ID`; both in `Settings.event_playlist_ids`): event songs are identified by their playlist, not by genre. `GET /api/song` leaves them out unless that empties the pool. `release_year` is the launch year of the original film/series/game, or the year a piece was composed or premiered, set in `reported_songs.sql`; `media_title` (same script, blocks above the first `-- song:` entry) is the answer shown at the reveal: film/series/game if the album name isn't clear, or the composer. The ETL exempts these songs from the compilation filter and only merges them with copies from the same playlist.
 
 ## Frontend structure (script.js)
 
@@ -194,6 +200,7 @@ PLAYLIST_ID=
 DUCKDB_FILEPATH=data/vinylvault.duckdb   # optional, overrides default path
 PLAYLIST_CSV_FILEPATH=data/playlists.csv  # optional, overrides default path
 SOUNDTRACK_PLAYLIST_ID=                   # optional, playlist used for soundtrack rounds
+CLASSICAL_PLAYLIST_ID=                    # optional, playlist used for Distinguished gentlemen
 ```
 
 ## Agent routing

@@ -8,16 +8,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- Soundtrack rounds for 2 or more players — each turn has a 10% chance of ending in a round where players name the film, series or game a song is from. One try each; the first correct answer wins the point and the card, and the album cover reveals the answer. On by default, can be turned off in CONFIG
-- `GET /api/soundtrack/song` — random song from the playlist set with `SOUNDTRACK_PLAYLIST_ID`
+- With 2 or more players, one event takes place after every full round, picked at random from lightning rounds, soundtrack rounds and Distinguished gentlemen. Each can be turned off in CONFIG
+- Soundtrack rounds — players name the film, series or game a song is from. One try each; the first correct answer wins the point and the card, and the album cover reveals the answer
+- Distinguished gentlemen — one randomly picked player names the composer of a classical piece to win the point and the card
+- `GET /api/soundtrack/song` and `GET /api/classical/song` — random song from the playlists set with `SOUNDTRACK_PLAYLIST_ID` and `CLASSICAL_PLAYLIST_ID`
 - The ETL stores the URL of each song's album cover
 
 ### Changed
-- Songs from the soundtrack playlist no longer appear in normal turns or lightning rounds, unless the catalog filter leaves only soundtrack songs
-- Soundtrack songs are kept by the ETL even if their album looks like a compilation, and are not merged with copies from other playlists
+- Songs from the soundtrack and classical playlists no longer appear in normal turns or lightning rounds, unless the catalog filter leaves only event songs
+- Songs from those playlists are kept by the ETL even if their album looks like a compilation, and are not merged with copies from other playlists
+- Songs can be reported with a year from 1600 (was 1900) through the API, and in the game for classical pieces
 - Database migrations also run when the server starts
 - Lightning rounds are won by the closest guess that is not after the real year, instead of only by an exact guess; nobody scores if every guess is later
-- The chance of a lightning round at the end of each turn is now 10% (was 15%)
+- Lightning rounds no longer start by chance after a turn (was 15%) and are no longer limited to the points to win
 - Timelines with more than 5 cards line up the second row under the first one, starting from the left, instead of centering it
 - The top bar with the logo and the Spotify logo is smaller and sits at the top of the page, leaving more room for the cards
 - The START button is the same size as the other buttons on the start screen

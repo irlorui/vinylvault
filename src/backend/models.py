@@ -7,7 +7,7 @@ from pydantic_core import PydanticCustomError
 
 from src.etl.reported_songs import ReportAction
 
-_EARLIEST_REPORT_YEAR = 1900
+_EARLIEST_REPORT_YEAR = 1600  # classical works
 
 
 class EnvironmentResponse(BaseModel):
@@ -26,11 +26,13 @@ class TrackResponse(BaseModel):
     year: str  # Spotify returns "YYYY-MM-DD"; we slice to 4 chars in get_random_track
 
 
-class SoundtrackResponse(TrackResponse):
-    """A soundtrack round song, with what is shown at the reveal."""
+class EventSongResponse(TrackResponse):
+    """An event round song, with what is shown at the reveal."""
 
     image_url: str | None  # album cover
-    media_title: str | None  # set only when the album name is not enough
+    # Answer at the reveal: film/series/game or composer. A soundtrack song has
+    # it only when the album name is not enough.
+    media_title: str | None
 
 
 class ReferenceYearResponse(BaseModel):
@@ -111,7 +113,7 @@ class ReportSongRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_year_for_action(self) -> "ReportSongRequest":
-        """Require a year from 1900 to now for ``correct``, and none otherwise."""
+        """Require a year from 1600 to now for ``correct``, and none otherwise."""
         if self.action != "correct":
             if self.year is not None:
                 raise PydanticCustomError(
